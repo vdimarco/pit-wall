@@ -1,0 +1,97 @@
+# Pit Wall release notes
+
+26 December 2026. Play at https://pit-wall-vdimarcos-projects.vercel.app
+
+Open pages update themselves. If yours looks old, reload it once.
+
+## Latest update: honest driver advice and the whole field on track
+
+- **The driver now looks at your parts.** Before, the driver only checked the setup sliders, so "all good" could mean a perfect setup on the wrong car. Now you hear which parts to swap, what that is worth, and when only a different car and a new setup will do. Swaps always fit the 100-credit budget.
+- **Older reports are fixed too.** A best run that said all was well gets a new report when you open the race.
+- **The gap to beat.** After a run you see who is next on the board and by how much.
+- **Every car is on track.** The replay shows the whole leaderboard, with a running order, live gaps and a map with a dot for each car.
+- **No more bouncing.** Cars no longer hop or swerve. They hold the racing line and lean and brake smoothly.
+- **Faster to watch.** Lower, wider cameras, shorter shots and a tighter pack at the start. Lap times and scores did not change.
+
+## Earlier today: better crowds and wet roads
+
+- Grandstand crowds on every track look like people in everyday colours, not bright confetti.
+- The view from the air is much steadier. The crowd no longer twinkles.
+- The wet road at Qasr Sands stays dark, without pale glare.
+- The tent roofs at Qasr Sands are clean, with no beams poking through.
+
+## Earlier today: Qasr Sands rebuilt
+
+- A walled sandstone fortress with lit windows now stands on a rock above the track, with a small town at its foot.
+- Rock towers line the horizon, and wind-shaped dunes replace the flat brown sand.
+- Palms grow in groves. Scrub and stones are scattered beside the track.
+- Damp races get a sunset storm sky instead of plain grey. Heavy rain has its own darker look.
+- The wet road looks like wet tarmac, and sand drifts over its edges.
+- Team lorries and shade tents fill the paddock.
+
+## Earlier today: golden light and wheel-to-wheel racing
+
+- Low sun, long shadows and sun glare on every dry track.
+- Your Hot Lap replay starts level with your leaderboard neighbours. They pull ahead or drop back by the real time difference, shown live on screen.
+- The Grand Prix now has a 3D replay of the final lap, ending at the real gaps.
+- New cameras: an opening swoop from above the cars, a low view behind the rear wheel, and a lower helicopter shot.
+- Sparks fly from the floor at high speed.
+- Trackside shots blur the background, like a TV lens.
+- The picture is much steadier. Trees no longer shimmer in most shots.
+- The mountain track is lighter to draw on phones.
+
+## Earlier today: real rivals and working mirrors
+
+- The cars around you in the replay are now your neighbours on the leaderboard, in their own team colours. The timing panel names the nearest one ahead and behind.
+- The mirrors show the road behind you in the onboard view.
+- Grass has dry patches, darker patches, tufts and small flowers.
+- Grandstand crowds, sailing boat masts and trees flicker less in many shots.
+
+## The track comes to life
+
+- Rival cars share the track with you in the replay.
+- The grandstands are full. Close up, you see individual people, and some of them wave.
+- Wet roads reflect your car, the buildings, the crowd and your rain light.
+- The harbour has new motor yachts, sailing boats and small boats that rock at their moorings.
+- Grass, shrubs, rocks and fallen leaves fill in the ground beside the track.
+- Clouds cast moving shadows, distant hills sit in haze, and objects have soft shade where they meet the ground.
+- Flickering advert boards and shimmering palm trees are fixed or much calmer.
+
+## 3D replays and garage
+
+- Your hot lap plays as a TV-style 3D replay with changing cameras.
+- Five settings: harbour town, parkland, mountains, marsh and desert.
+- The garage and sign-up screens show your car in 3D, in your team colour.
+- Sign-up shows a drawing of your car at once, until the 3D one is ready.
+
+## Racing
+
+- Ten races a day, each with its own track, weather, runs and leaderboard.
+- Your best result of the day in each event counts for points.
+- Practise 10 or 20 laps to see how tyre wear changes your lap times. Practice never counts for points.
+- The AI teams are tougher.
+
+## New Grand Prix rules, from midnight UTC on 27 December (7 pm on 26 December in Montreal)
+
+- Your hot lap decides where you start.
+- Safety cars can bunch up the field.
+- Rain can arrive during the race.
+- You choose how hard to run the engine.
+- Cars can break down.
+
+## Sound
+
+- Three engine sounds: V6 turbo, V8 and V10.
+- Six original music tracks. Tap the ♪ button to choose and to set the volume.
+
+## Fixes
+
+- If your connection drops during a run, the game now tells you whether the run counted.
+- Your driver's advice no longer contradicts itself.
+- New races should load by themselves at midnight UTC.
+
+## Known issues
+
+- Tiny figures in distant grandstands can still flicker slightly.
+- A Grand Prix that ends in a breakdown or behind the safety car has no replay. Races run before this update have none either.
+- We haven't measured speed and battery use on real phones. The mountain track is the heaviest. If a replay stutters, tell us your phone model and the track.
