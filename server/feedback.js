@@ -13,6 +13,9 @@ const SAY = {
   cooling: { up: 'Engine temps are through the roof, I am losing power. Open the cooling.', down: 'Temps are very comfortable. Close the bodywork a bit.' },
 };
 
+// Reports kept from before the direction was sent along get it back from their words.
+export const wayOf = (line) => line.way ?? ['up', 'down'].find((w) => SAY[line.part]?.[w] === line.text);
+
 // The quickest car within two part swaps and the budget, with the setup left as it is.
 // When two swaps are not enough, any car in the budget, set up again from here.
 const SLOTS = Object.keys(PARTS);
@@ -96,6 +99,7 @@ export function driverFeedback(event, build, geo, weather, compound, result) {
 
   const lines = ideas.slice(0, driver.feel).map((i) => ({
     part: i.id,
+    way: i.way,
     text: SAY[i.id][i.way],
     size: driver.feel < 2 ? null : i.gain > 0.4 ? 'big' : i.gain > 0.15 ? 'medium' : 'small',
   }));

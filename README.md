@@ -17,6 +17,7 @@ A phone-first racing manager. No driving: you buy parts, set up the car, call th
 - Long Run (12 a race): 10 or 20 practice laps showing lap times, tyre wear and fuel, next to the other tyres. Never scored.
 - Results are calculated on the server. Rival cars are hidden until the round closes.
 - After each run your driver reports what is costing time. Better drivers notice more (1 to 3 things).
+- A strip on every screen shows position, gap, best, budget and runs. Its numbers come from `place` in `/api/state`.
 - Turn the phone sideways for the landscape layout. Six music tracks and three engine sounds, all made live by the browser (`public/music.js`, `public/engine.js`), and open pages reload themselves when a new version is live.
 - Season points go to the top 10 human teams in each closed race. A team's best result of the day in each competition counts (last 30 days). Races 2 to 10 pay only when at least two teams entered.
 

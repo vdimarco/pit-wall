@@ -1,10 +1,19 @@
 # Pit Wall release notes
 
-26 December 2026. Play at https://pit-wall-vdimarcos-projects.vercel.app
+27 December 2026. Play at https://pit-wall-vdimarcos-projects.vercel.app
 
 Open pages update themselves. If yours looks old, reload it once.
 
-## Latest update: honest driver advice and the whole field on track
+## Latest update: new screens
+
+- **Always in view.** A strip at the top of every screen shows your position, the gap to the next team, your best, your budget and your runs left, with the track, the race and the weather. During a new lap it keeps your old result until the car crosses the line.
+- **The radio takes you there.** Each line from your driver says what to change. Tap it to go straight to that slider, tyre or part.
+- **Advice beside the slider.** The Setup screen shows what the driver wants next to each setting, and what you had last run once you move it.
+- **Parts on one line each.** You see what a swap adds or saves, in red when it breaks the budget.
+- **Setup fits on one phone screen**, and events have their own tabs under the strip.
+- **Sideways** keeps the menu, the events and your numbers in the header, over two columns.
+
+## Yesterday: honest driver advice and the whole field on track
 
 - **The driver now looks at your parts.** Before, the driver only checked the setup sliders, so "all good" could mean a perfect setup on the wrong car. Now you hear which parts to swap, what that is worth, and when only a different car and a new setup will do. Swaps always fit the 100-credit budget.
 - **Older reports are fixed too.** A best run that said all was well gets a new report when you open the race.
@@ -13,14 +22,14 @@ Open pages update themselves. If yours looks old, reload it once.
 - **No more bouncing.** Cars no longer hop or swerve. They hold the racing line and lean and brake smoothly.
 - **Faster to watch.** Lower, wider cameras, shorter shots and a tighter pack at the start. Lap times and scores did not change.
 
-## Earlier today: better crowds and wet roads
+## 26 December: better crowds and wet roads
 
 - Grandstand crowds on every track look like people in everyday colours, not bright confetti.
 - The view from the air is much steadier. The crowd no longer twinkles.
 - The wet road at Qasr Sands stays dark, without pale glare.
 - The tent roofs at Qasr Sands are clean, with no beams poking through.
 
-## Earlier today: Qasr Sands rebuilt
+## 26 December: Qasr Sands rebuilt
 
 - A walled sandstone fortress with lit windows now stands on a rock above the track, with a small town at its foot.
 - Rock towers line the horizon, and wind-shaped dunes replace the flat brown sand.
@@ -29,7 +38,7 @@ Open pages update themselves. If yours looks old, reload it once.
 - The wet road looks like wet tarmac, and sand drifts over its edges.
 - Team lorries and shade tents fill the paddock.
 
-## Earlier today: golden light and wheel-to-wheel racing
+## 26 December: golden light and wheel-to-wheel racing
 
 - Low sun, long shadows and sun glare on every dry track.
 - Your Hot Lap replay starts level with your leaderboard neighbours. They pull ahead or drop back by the real time difference, shown live on screen.
@@ -40,7 +49,7 @@ Open pages update themselves. If yours looks old, reload it once.
 - The picture is much steadier. Trees no longer shimmer in most shots.
 - The mountain track is lighter to draw on phones.
 
-## Earlier today: real rivals and working mirrors
+## 26 December: real rivals and working mirrors
 
 - The cars around you in the replay are now your neighbours on the leaderboard, in their own team colours. The timing panel names the nearest one ahead and behind.
 - The mirrors show the road behind you in the onboard view.

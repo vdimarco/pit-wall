@@ -106,10 +106,21 @@ const WEATHER = ['Dry', 'Damp', 'Heavy rain'];
 
 const best = () => ui.last[ui.event]?.result ?? state.events[ui.event].best?.result;
 
+// what the driver is asking for, in a few words
+const WANTS = {
+  fwing: ['More front wing', 'Less front wing'], rwing: ['More rear wing', 'Less rear wing'], gear: ['Longer gears', 'Shorter gears'], ride: ['Raise the car', 'Lower the car'],
+  stiff: ['Stiffer suspension', 'Softer suspension'], bias: ['Brake bias forward', 'Brake bias rearward'], cooling: ['Open the cooling', 'Close the cooling'],
+};
+const wants = (l) => (l.way && WANTS[l.part]?.[l.way === 'down' ? 1 : 0]) ?? (WANTS[l.part] ? state.catalog.setup.find((s) => s.id === l.part).label : l.part === 'parts' ? 'Change parts' : l.part === 'tyres' ? 'Look at the tyres' : null);
+const SIZE = { big: 'Costing a lot', medium: 'Worth fixing', small: 'Fine tuning' };
+const pointer = (l) => (l.way ? `<svg class="way ${l.size ?? ''}" aria-hidden="true" viewBox="0 0 12 12"><path d="${l.way === 'up' ? 'M6 1.5L11 10H1Z' : 'M6 10.5L1 2h10Z'}"/></svg>` : `<i class="way mark ${l.size ?? ''}"></i>`);
+
+// each line leads to the screen where it can be fixed
 function radioCard(radio) {
   if (!radio) return '';
-  return `<div class="card radio">${helmet(state.player.color)}<div><div class="small muted">${esc(radio.driver)} on the radio</div>
-    ${radio.lines.map((l) => `<p>“${esc(l.text)}”${l.size ? ` <span class="tag ${l.size}">${l.size === 'big' ? 'costing a lot' : l.size === 'medium' ? 'worth fixing' : 'fine tuning'}</span>` : ''}${l.part === 'parts' && ui.tab !== 'car' ? ' <button class="inline" data-act="tab" data-id="car">Change parts</button>' : ''}</p>`).join('')}</div></div>`;
+  return `<section class="radio"><div class="head-row"><h2>On the radio</h2><span class="small muted">${esc(radio.driver)}</span></div>
+    ${radio.lines.map((l) => { const title = wants(l); const inner = `${pointer(l)}<span class="say">${title ? `<b>${title}</b>` : ''}<span class="small muted">“${esc(l.text)}”</span></span>${l.size ? `<span class="size small ${l.size}">${SIZE[l.size]}</span>` : ''}`;
+    return title && l.part ? `<button class="line" data-act="fix" data-id="${l.part}">${inner}</button>` : `<div class="line">${inner}</div>`; }).join('')}</section>`;
 }
 
 function resultCard() {
@@ -123,18 +134,17 @@ function resultCard() {
   const score = result.score;
   const prev = last?.previous;
   const better = prev && (info.lowerWins ? score < prev.score : score > prev.score);
-  return `${radioCard(result.radio)}<div class="card">
-    <div class="small muted">${last ? 'Last run' : 'Your best'}</div>
-    <div class="time num">${fmt(event, score)}</div>
-    ${prev && !out(event, score) && !out(event, prev.score) ? `<div class="num ${better ? 'good' : 'bad'}">${gap(event, score, prev.score)} ${better ? 'new personal best' : 'off your best'}</div>` : ''}
-    ${last ? `<div class="muted small">${result.dnf ? `Did not finish: ${result.laps.length} of ${state.round.laps} laps` : `Position ${last.position} of ${last.field}${last.ahead ? `. Next is ${esc(last.ahead.team)}, ${event === 'trap' ? `${(last.ahead.score - last.mine).toFixed(1)} km/h` : `${(last.mine - last.ahead.score).toFixed(3)} s`} ahead of your best` : last.position === 1 ? '. Nobody is quicker' : ''}`}</div>` : ''}
+  return `${radioCard(result.radio)}<section class="lap">
+    <div class="row"><div><div class="small muted">${last ? 'Last run' : 'Your best'}</div><div class="time num">${fmt(event, score)}</div></div>${result.trace ? '<button class="plain" data-act="replay">Watch the lap</button>' : ''}</div>
+    ${prev && !out(event, score) && !out(event, prev.score) ? `<div class="num ${better ? 'good' : 'slow'}">${gap(event, score, prev.score)} ${better ? 'new personal best' : 'off your best'}</div>` : ''}
+    ${result.dnf ? `<div class="muted small">Did not finish: ${result.laps.length} of ${state.round.laps} laps</div>` : ''}
     ${result.grid ? `<div class="chips"><span class="chip">Started P${result.grid}</span><span class="chip">Engine failure risk ${result.risk}%</span></div>` : ''}
-    ${result.sectors ? `<div class="chips num">${result.sectors.map((s, i) => `<span class="chip">S${i + 1} ${s.toFixed(3)}${prev?.result.sectors ? ` <span class="${s <= prev.result.sectors[i] ? 'good' : 'bad'}">${gap(event, s, prev.result.sectors[i])}</span>` : ''}</span>`).join('')}</div>` : ''}
+    ${result.sectors ? `<div class="sectors num">${result.sectors.map((s, i) => { const was = prev?.result.sectors?.[i]; return `<div class="${was === undefined ? '' : s <= was ? 'up' : 'down'}"><span class="small muted">S${i + 1}</span> <b>${s.toFixed(3)}</b>${was === undefined ? '' : `<br><span class="small ${s <= was ? 'good' : 'slow'}">${gap(event, s, was)}</span>`}</div>`; }).join('')}</div>` : ''}
     ${result.trace ? telemetry(result, prev?.result.trace) : ''}
     ${result.stints ? lapChart(result, state.catalog.tyres) : ''}
     ${result.laps ? `<details><summary class="small muted">Every lap</summary><div class="chips num">${result.laps.map((t, i) => `<span class="chip">L${i + 1} ${fmt(event, t)}</span>`).join('')}</div></details>` : ''}
     ${result.events?.length ? `<ul class="small muted">${result.events.map((e) => `<li>Lap ${e.lap}: ${esc(e.text)}</li>`).join('')}</ul>` : ''}
-  </div>`;
+  </section>`;
 }
 
 const attackSlider = () => `<div class="row"><label for="attack">Attack level</label><b class="num" id="v-attack">${draft.attack}</b></div>
@@ -179,52 +189,59 @@ const soundPanel = () => `<button data-act="sound" aria-expanded="${!!ui.sound}"
     <label class="row small muted">Volume<input type="range" data-volume="${kind}" min="0" max="100" value="${volumeOf(kind)}"></label>`).join('')}</div>` : ''}`;
 
 function trackView() {
-  const { track, weather, laps } = state.round;
-  const bumps = track.bump > 0.7 ? 'Very bumpy' : track.bump > 0.4 ? 'Bumpy' : 'Smooth';
-  const hours = Math.max(0, Math.floor((state.round.endsAt - Date.now()) / 3_600_000));
-  return `<div class="head"><div class="sound" id="sound">${soundPanel()}</div></div>
-    <div class="map-card"><div class="hero"><div id="stage">${trackMap(state.round, state.player.color, ui.live ? null : best()?.trace)}</div>
-      ${ui.live ? '' : `<div class="over">${racePicker()}<div class="title"><h1>${esc(track.name)}</h1><div>${esc(track.kind)} · new races in ${hours ? `${hours} h` : 'under 1 h'}</div></div></div>`}</div>
-      ${best()?.trace && !ui.live ? `<div class="hud num"><span><b id="hud-speed">–</b> km/h</span><span>gear <b id="hud-gear">–</b></span><span><b id="hud-time">–</b> s</span><button data-act="replay">Watch the lap</button></div>` : ''}
-      <div class="chips"><span class="chip">${(track.length / 1000).toFixed(1)} km</span><span class="chip">${WEATHER[weather.rain]}</span>
-      <span class="chip">${weather.temp} °C</span><span class="chip">${bumps}</span><span class="chip">GP: ${laps} laps</span></div></div>
-    <div id="result">${ui.event === 'long' ? longPlan() : ui.event === 'race' ? raceDayCard() : ''}${resultCard()}</div>`;
+  const { track, laps } = state.round;
+  const { race, races } = state.round;
+  const bumps = track.bump > 0.7 ? 'very bumpy' : track.bump > 0.4 ? 'bumpy' : 'smooth';
+  const turn = (to, label, d) => `<button data-act="race" data-id="${to}" aria-label="${label}" ${to >= 0 && to < races && !ui.loading ? '' : 'disabled'}><svg aria-hidden="true" viewBox="0 0 18 18"><path d="${d}"/></svg></button>`;
+  return `<div class="hero"><div id="stage">${trackMap(state.round, state.player.color, ui.live ? null : best()?.trace)}</div>
+      ${ui.live ? '' : `<div class="over"><div class="turn">${turn(race - 1, 'Previous race', 'M11 3L5 9l6 6')}${turn(race + 1, 'Next race', 'M7 3l6 6-6 6')}</div><div class="title"><h1>${esc(track.name)}</h1><div>${esc(track.kind)}, ${(track.length / 1000).toFixed(1)} km, ${bumps}${ui.event === 'race' ? `, ${laps} laps` : ''}</div></div></div>`}</div>
+    <div id="result">${ui.event === 'long' ? longPlan() : ui.event === 'race' ? raceDayCard() : ''}${resultCard()}<div class="sound" id="sound">${soundPanel()}</div></div>`;
 }
 
 // what each part is good at, out of 10
 const STATS = {
   engine: (i) => [['Power', (i.power - 660) / 11], ['Cooling', (1.6 - i.heat) * 12]],
-  aero: (i) => [['Grip', (i.cl - 2) * 4.5], ['Top speed', (1.8 - i.cd) * 11]],
+  aero: (i) => [['Grip', (i.cl - 2) * 4.5], ['Speed', (1.8 - i.cd) * 11]],
   suspension: (i) => [['Grip', (i.grip - 0.985) * 190], ['Bumps', i.tol * 8]],
   brakes: (i) => [['Braking', (i.brake - 0.9) * 50]],
-  driver: (i) => [['Pace', (i.pace - 0.965) * 185], ['Tyres', (i.care - 0.7) * 18], ['Wet', (i.wet - 0.95) * 105], ['Feedback', i.feel * 3.3]],
-  crew: (i) => [['Stop speed', (4.4 - i.stop) * 4.3]],
+  driver: (i) => [['Pace', (i.pace - 0.965) * 185], ['Tyres', (i.care - 0.7) * 18], ['Wet', (i.wet - 0.95) * 105], ['Feel', i.feel * 3.3]],
+  crew: (i) => [['Stops', (4.4 - i.stop) * 4.3]],
 };
-const meters = (rows) => rows.map(([label, v]) => `<span class="stat small muted"><span>${label}</span><span class="meter"><i style="width:${Math.max(6, Math.min(100, v * 10))}%"></i></span></span>`).join('');
+const meters = (rows) => rows.map(([, v]) => `<span class="meter"><i style="width:${Math.max(6, Math.min(100, v * 10))}%"></i></span>`).join('');
 const art = () => carArt(draft.car, draft.setup, state.player.color, state.catalog.tyres[ui.event === 'race' ? draft.stints[0].compound : draft.compound].color);
 
 function carView() {
   const { parts, budget } = state.catalog;
   const spent = cost();
-  return `<div class="side"><div class="budget ${spent > budget ? 'over' : ''}"><div class="row"><span>Budget</span><strong class="num">${spent} / ${budget}</strong></div>
-      <div class="bar"><i style="width:${Math.min(100, (spent / budget) * 100)}%"></i></div></div>
-    <div class="card garage"><div id="garage">${art()}</div></div></div>
-    <div class="main">${Object.entries(parts).map(([slot, g]) => `<h2>${g.label}</h2>${g.items.map((i) => `
-      <button class="option" data-act="part" data-slot="${slot}" data-id="${i.id}" aria-pressed="${draft.car[slot] === i.id}">
-        <span class="row"><b>${i.name}</b><span class="num">${i.cost}</span></span><span class="small muted">${i.note}</span>${meters(STATS[slot](i))}</button>`).join('')}`).join('')}</div>`;
+  return `<div class="side"><div class="garage"><div id="garage">${art()}</div></div></div>
+    <div class="main">${Object.entries(parts).map(([slot, g]) => {
+    const now = g.items.find((i) => i.id === draft.car[slot])?.cost ?? 0;
+    const names = STATS[slot](g.items[0]).map(([label]) => label);
+    return `<section class="part n${names.length}"><div class="head-row"><h2>${g.label}</h2><span class="cols">${names.map((n) => `<span>${n}</span>`).join('')}<span>Cost</span></span></div>${g.items.map((i) => {
+      const on = draft.car[slot] === i.id; const d = i.cost - now; const stats = STATS[slot](i);
+      return `<button class="option" data-act="part" data-slot="${slot}" data-id="${i.id}" aria-pressed="${on}" aria-label="${esc(i.name)}, costs ${i.cost}. ${esc(i.note)}. ${stats.map(([n, v]) => `${n} ${Math.round(Math.max(0, Math.min(10, v)))} of 10`).join(', ')}">
+        <span class="say"><b>${i.name}</b><span class="small muted">${i.note}</span></span>${meters(stats)}<span class="cost num ${on ? '' : d < 0 ? 'good' : d && spent + d > budget ? 'bad' : ''}">${on ? i.cost : d ? `${d > 0 ? '+' : '−'}${Math.abs(d)}` : '0'}</span></button>`; }).join('')}</section>`; }).join('')}</div>`;
 }
 
 function tyreButtons(current, act, extra = '') {
-  return `<div class="seg">${Object.entries(state.catalog.tyres).map(([id, t]) =>
-    `<button data-act="${act}" data-id="${id}" ${extra} aria-pressed="${current === id}"><span class="dot" style="background:${t.color};margin:0"></span><br>${t.name}</button>`).join('')}</div>`;
+  return `<div class="seg tyres">${Object.entries(state.catalog.tyres).map(([id, t]) =>
+    `<button data-act="${act}" data-id="${id}" ${extra} aria-pressed="${current === id}"><span class="tyre" style="border-color:${t.color}"></span>${t.name}</button>`).join('')}</div>`;
+}
+
+// Beside each slider: what the driver asked for, or how far you have moved it since that run.
+function hint(s) {
+  const run = ui.last[ui.event]?.input ?? state.events[ui.event].best?.input;
+  const was = run?.setup?.[s.id];
+  if (was !== undefined && was !== draft.setup[s.id]) return `was ${was} last run`;
+  const line = best()?.radio?.lines.find((l) => l.part === s.id && l.way);
+  return line ? `<span class="ask ${line.size ?? ''}">${pointer(line)}${WANTS[s.id][line.way === 'up' ? 0 : 1]}</span>` : `${s.lo} to ${s.hi.toLowerCase()}`;
 }
 
 function setupView() {
-  const sliders = state.catalog.setup.map((s) => `<div class="card"><div class="row"><label for="s-${s.id}">${s.label}</label><b class="num" id="v-${s.id}">${draft.setup[s.id]}</b></div>
-    <input type="range" id="s-${s.id}" data-setup="${s.id}" min="${s.min}" max="${s.max}" value="${draft.setup[s.id]}">
-    <div class="row small muted"><span>${s.lo}</span><span>${s.hi}</span></div></div>`).join('');
-  const header = `<div class="side"><div class="card garage"><div id="garage">${art()}</div></div>${radioCard(best()?.radio)}</div>`;
-  if (ui.event !== 'race') return `${header}<div class="main"><h2>Tyre</h2>${tyreButtons(draft.compound, 'compound')}<h2>Setup</h2>${sliders}</div>`;
+  const sliders = `<div class="sliders">${state.catalog.setup.map((s) => `<div class="slide" id="row-${s.id}"><div class="row"><label for="s-${s.id}">${s.label}</label><span class="small hint" id="h-${s.id}">${hint(s)}</span></div>
+    <input type="range" id="s-${s.id}" data-setup="${s.id}" min="${s.min}" max="${s.max}" value="${draft.setup[s.id]}"><b class="num" id="v-${s.id}">${draft.setup[s.id]}</b></div>`).join('')}</div>`;
+  const header = `<div class="side"><div class="garage"><div id="garage">${art()}</div></div>${ui.event === 'race' ? '' : tyreButtons(draft.compound, 'compound')}</div>`;
+  if (ui.event !== 'race') return `${header}<div class="main">${sliders}</div>`;
   const total = draft.stints.reduce((a, s) => a + s.laps, 0);
   return `${header}<div class="main"><h2>Race plan</h2><div class="card">
     ${draft.stints.map((s, i) => `<div class="stint">
@@ -258,8 +275,7 @@ function standingsView() {
   }
   return `${season || (ui.when === 'yesterday' && state.round.previousRaces === 1) ? '' : racePicker(ui.when)}<div class="seg">${[['today', 'Today'], ['yesterday', 'Yesterday'], ['season', 'Season']].map(([id, label]) =>
       `<button data-act="when" data-id="${id}" aria-pressed="${ui.when === id}">${label}</button>`).join('')}</div>
-    ${season ? '' : `<div class="seg" style="margin-top:8px">${Object.entries(state.events).filter(([, e]) => !e.practice).map(([id, e]) => `<button data-act="board" data-id="${id}" aria-pressed="${ui.board === id}">${e.name}</button>`).join('')}</div>`}
-    <select id="scope" aria-label="Who to compare with" style="margin-top:8px">${scopes.map(([v, n]) => `<option value="${esc(v)}" ${ui.scope === v ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
+    ${scopes.length < 2 ? '' : `<select id="scope" aria-label="Who to compare with" style="margin-top:8px">${scopes.map(([v, n]) => `<option value="${esc(v)}" ${ui.scope === v ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`}
     ${ui.when === 'yesterday' ? '<p class="small muted" style="margin-top:8px">These races are closed, so every team’s parts are shown.</p>' : ''}
     ${list}`;
 }
@@ -269,26 +285,47 @@ function leagueView() {
     <h2>Your leagues</h2>
     ${state.leagues.map((l) => `<div class="card row"><span><b>${esc(l.name)}</b><br><span class="small muted">${l.size} team${l.size === 1 ? '' : 's'} · code <b>${l.code}</b></span></span>
       <button data-act="share" data-id="${l.code}">Invite</button></div>`).join('') || '<p class="muted">Start a league and send the code to your rivals.</p>'}
-    <h2>Join with a code</h2><form data-form="join-league"><input type="text" name="code" placeholder="6-letter code" maxlength="6" autocapitalize="characters" required><button class="primary" style="margin-top:8px">Join league</button></form>
-    <h2>Start a league</h2><form data-form="new-league"><input type="text" name="name" placeholder="League name" maxlength="20" required><button class="primary" style="margin-top:8px">Create league</button></form>`;
+    <h2>Join with a code</h2><form data-form="join-league"><input type="text" name="code" placeholder="6-letter code" maxlength="6" autocapitalize="characters" required><button class="plain" style="margin-top:8px;width:100%">Join league</button></form>
+    <h2>Start a league</h2><form data-form="new-league"><input type="text" name="name" placeholder="League name" maxlength="20" required><button class="plain" style="margin-top:8px;width:100%">Create league</button></form>`;
+}
+
+// Always on screen, on every tab: the race, the weather, your place, the gap, your best, the budget and your runs.
+function strip() {
+  const { track, weather, race, races, endsAt } = state.round;
+  const standings = ui.tab === 'standings' || ui.tab === 'league';
+  const event = standings ? ui.board : ui.event;
+  // while a new lap is on track its result stays secret
+  const info = (ui.live || ui.busy) && ui.before?.event === event ? { ...state.events[event], ...ui.before } : state.events[event];
+  const { place, best: mine } = info;
+  const spent = cost(); const { budget } = state.catalog; const unit = event === 'trap' ? ' km/h' : '';
+  const hours = Math.max(0, Math.floor((endsAt - Date.now()) / 3_600_000));
+  const cell = (label, value, extra = '', name = '') => `<div class="${name}"><span>${label}</span><b class="num">${value}${extra && `<small>${extra}</small>`}</b></div>`;
+  // a Grand Prix time is long, so it is cut to a tenth here
+  const short = (v) => (event === 'race' ? fmt(event, v).replace(/(\.\d)\d+$/, '$1') : fmt(event, v));
+  const away = (a, b) => Math.abs(a - b).toFixed(event === 'trap' ? 1 : 3) + unit;
+  const chase = !place ? '' : !mine ? cell('To beat', short(place.leader.score), '', 'to') : out(event, mine.score) ? cell('To beat', short(place.leader.score), '', 'to')
+    : place.position === 1 ? cell(place.behind ? `Ahead of ${esc(place.behind.team)}` : 'Gap', place.behind ? (out(event, place.behind.score) ? 'DNF' : away(mine.score, place.behind.score)) : '–', '', 'to lead')
+      : cell(place.ahead ? `To ${esc(place.ahead.team)}` : 'Gap', place.ahead ? away(mine.score, place.ahead.score) : 'Level', '', 'to chase');
+  return `<header class="strip"><div class="where"><span><b>${esc(track.name)}</b> · Race ${race + 1} of ${races}<span class="left"> · ${hours ? `${hours} h left` : 'under 1 h left'}</span></span><span class="sky">${WEATHER[weather.rain]}, ${weather.temp} °C</span></div>
+    <div class="stats">${place ? cell('Position', mine ? `P${place.position}` : '–', `/${place.field}`, 'pos') + chase + cell('Your best', mine ? short(mine.score) : '–', '', 'mine') : cell('Practice', 'No points', '', 'practice')}${cell('Budget', spent, `/${budget}`, spent > budget ? 'money bust' : 'money')}${cell('Runs', info.left, '', 'runs')}</div></header>
+    ${ui.tab === 'league' ? '' : `<div class="events">${Object.entries(state.events).filter(([, e]) => !standings || !e.practice).map(([id, e]) => `<button data-act="${standings ? 'board' : 'event'}" data-id="${id}" aria-pressed="${event === id && !(standings && ui.when === 'season')}" ${ui.live || ui.busy ? 'disabled' : ''}>${e.name}</button>`).join('')}</div>`}`;
 }
 
 function footer() {
   const info = state.events[ui.event];
-  const runBar = ui.tab === 'track' || ui.tab === 'car' || ui.tab === 'setup';
   const over = cost() > state.catalog.budget;
   const next = !over && !info.left && state.round.race < state.round.races - 1;
-  return `<footer>${runBar ? `<div class="seg">${Object.entries(state.events).map(([id, e]) => `<button data-act="event" data-id="${id}" aria-pressed="${ui.event === id}">${e.name}</button>`).join('')}</div>
-    <div style="margin-top:6px"><button class="primary" data-act="${next ? 'race' : 'run'}" data-id="${state.round.race + 1}" ${over || (!info.left && !next) || ui.busy || ui.live || ui.loading ? 'disabled' : ''}>${ui.loading ? 'Loading…' : over ? 'Over budget' : next ? 'No runs left · go to the next race' : !info.left ? 'No runs left in this race' : ui.busy || ui.live ? 'On track…' : `${ui.event === 'long' ? `Run ${draft.longLaps} laps` : 'Send it out'} · ${info.left} run${info.left === 1 ? '' : 's'} left`}</button></div>` : ''}
+  return `<footer><button class="primary" data-act="${next ? 'race' : 'run'}" data-id="${state.round.race + 1}" ${over || (!info.left && !next) || ui.busy || ui.live || ui.loading ? 'disabled' : ''}>${ui.loading ? 'Loading…' : ui.busy || ui.live ? 'On track…' : over ? `Over budget by ${cost() - state.catalog.budget}` : next ? 'No runs left. Next race' : !info.left ? 'No runs left' : ui.event === 'long' ? `Run ${draft.longLaps} laps` : 'Send it out'}</button>
     <nav>${[['track', 'Race'], ['car', 'Car'], ['setup', 'Setup'], ['standings', 'Standings']].map(([id, label]) =>
       `<button data-act="tab" data-id="${id}" aria-current="${ui.tab === id || (id === 'standings' && ui.tab === 'league') ? 'page' : 'false'}">${label}</button>`).join('')}</nav></footer>`;
 }
 
 function render() {
   const views = { track: trackView, car: carView, setup: setupView, standings: standingsView, league: leagueView };
-  const extra = ui.tab === 'standings' ? '<button class="primary" data-act="tab" data-id="league" style="margin-top:14px">Leagues and invites</button>' : '';
+  const extra = ui.tab === 'standings' ? '<button class="plain wide" data-act="tab" data-id="league">Leagues and invites</button>' : '';
   $app.dataset.view = ui.tab;
-  $app.innerHTML = views[ui.tab]() + extra + footer();
+  $app.classList.toggle('racing', !!ui.live);
+  $app.innerHTML = strip() + `<div class="view">${views[ui.tab]()}${extra}</div>` + footer();
   if (ui.tab === 'car' || ui.tab === 'setup') mountStage(document.querySelector('#garage'), { round: state.round, car: carSpec(), view: ui.look ?? 'car' });
   if (ui.tab === 'track') mountStage(document.querySelector('#stage'), { round: state.round, car: carSpec() });
 }
@@ -315,7 +352,8 @@ async function watch(event, r) {
   const rivals = await field(event, r);
   const shown = await playStage({ rivals, map: state.round.track.path, trace: r.trace, gears: r.gears, seconds: event === 'quali' ? r.score : r.laps?.at(-1) ?? null, sectors: r.sectors, team: (event === 'race' ? 'Final lap · ' : '') + state.player.team, color: state.player.color });
   ui.live = false;
-  if (ui.tab === 'track') render();
+  ui.before = null;
+  render();
   if (!shown) replay(r.trace, r.gears, event === 'quali' ? r.score : null);
 }
 
@@ -349,6 +387,7 @@ async function loadBoard() {
 
 async function send() {
   const event = ui.event;
+  ui.before = { event, place: state.events[event].place, best: state.events[event].best };
   ui.busy = true;
   ui.tab = 'track';
   render();
@@ -359,7 +398,7 @@ async function send() {
       ...(event === 'race' ? { stints: draft.stints, attack: draft.attack, mode: draft.mode, onRain: draft.onRain, onSafety: draft.onSafety } : { compound: draft.compound }),
       ...(event === 'long' && { laps: draft.longLaps, attack: draft.attack }) };
     const out = await api('run', body);
-    ui.last[event] = { ...out, previous };
+    ui.last[event] = { ...out, previous, input: body };
     if (event === 'long') localStorage.setItem('pw-long', JSON.stringify({ round: state.round.number, team: state.player.team, result: out.result }));
     // the run has counted: show that at once, whatever happens to the next request
     const info = state.events[event];
@@ -367,9 +406,10 @@ async function send() {
     if (!info.practice && (!previous || (info.lowerWins ? out.result.score < previous.score : out.result.score > previous.score))) info.best = { score: out.result.score, result: out.result };
     await refresh().catch(() => {});
     ui.busy = false;
-    if (out.result.trace) await watch(event, out.result); else render();
+    if (out.result.trace) await watch(event, out.result); else { ui.before = null; render(); }
   } catch (error) {
     ui.busy = false;
+    ui.before = null;
     let message = error.message;
     if (error.status === 409 || error.offline) {
       const before = state.events[event].left;
@@ -382,7 +422,12 @@ async function send() {
 }
 
 const actions = {
-  tab: (d) => { ui.tab = d.id; ui.look = 'car'; scrollTo(0, 0); if (d.id === 'standings') return loadBoard(); },
+  tab: (d) => { ui.tab = d.id; ui.look = 'car'; scrollTo(0, 0); if (d.id === 'standings') { if (!state.events[ui.event].practice) ui.board = ui.event; return loadBoard(); } },
+  // from a line on the radio to the slider, tyre or part it is about
+  fix: (d) => {
+    ui.tab = d.id === 'parts' ? 'car' : 'setup'; ui.look = 'car'; scrollTo(0, 0);
+    if (WANTS[d.id]) requestAnimationFrame(() => { const row = document.querySelector(`#row-${d.id}`); row?.scrollIntoView({ block: 'center' }); row?.classList.add('lit'); });
+  },
   event: (d) => { ui.event = d.id; if (!state.events[d.id].practice) ui.board = d.id; },
   race: async (d) => {
     if (ui.busy || ui.loading) return;
@@ -407,7 +452,7 @@ const actions = {
   },
   drop: (d) => { const [gone] = draft.stints.splice(Number(d.i), 1); draft.stints.at(-1).laps += gone.laps; },
   when: (d) => { ui.when = d.id; return loadBoard(); },
-  board: (d) => { ui.board = d.id; return loadBoard(); },
+  board: (d) => { ui.board = d.id; ui.event = d.id; if (ui.when === 'season') ui.when = 'today'; return loadBoard(); },
   share: async (d) => {
     const text = `Join my Pit Wall league with code ${d.id}: ${location.origin}`;
     try { await (navigator.share ? navigator.share({ text }) : navigator.clipboard.writeText(text).then(() => toast('Invite copied'))); }
@@ -441,6 +486,7 @@ $app.addEventListener('input', (e) => {
   if (setup) {
     draft.setup[setup] = Number(e.target.value);
     document.querySelector(`#v-${setup}`).textContent = e.target.value;
+    document.querySelector(`#h-${setup}`).innerHTML = hint(state.catalog.setup.find((s) => s.id === setup));
     ui.look = setup === 'rwing' ? 'rear' : setup === 'fwing' ? 'aero' : 'car';
     const host = document.querySelector('#garage');
     if (host.classList.contains('on')) mountStage(host, { round: state.round, car: carSpec(), view: ui.look }); else host.innerHTML = art();

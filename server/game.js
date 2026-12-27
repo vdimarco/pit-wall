@@ -5,6 +5,7 @@ import { RACES, raceId, dayOf, raceOf, isRaceId, dayBefore, racesOn } from './ca
 import { cleanInput } from './input.js';
 import { LONG, runLong } from './longrun.js';
 import { rivals, gridSlot } from './rivals.js';
+import { wayOf } from './feedback.js';
 import { GP_FROM, GRID, raceDay } from './grandprix.js';
 import { EVENTS, roundInfo, geometry, raceLaps, runEvent, reviewRun } from './sim.js';
 
@@ -109,8 +110,20 @@ export function createGame({ store, now = () => Date.now(), roundMs = 86_400_000
     return { rows: [...totals.values()].sort((a, b) => b.points - a.points || b.wins - a.wins) };
   }
 
+  // Where a player stands on one board: the place, the size of the field and the team to catch.
+  function standing(rows, id) {
+    const at = rows.findIndex((r) => r.id === id);
+    const team = (r) => r && { team: r.team, score: r.score };
+    return { position: at + 1, field: rows.length, leader: team(rows[0]),
+      ahead: at > 0 ? team(rows.slice(0, at).findLast((r) => r.score !== rows[at].score)) : undefined, behind: at < 0 ? undefined : team(rows[at + 1]) };
+  }
+
   // Older reports said all was well when only the sliders were checked. Look at those again.
-  const fresh = (event, { input, result }, info) => {
+  const fresh = (event, run, info) => {
+    const result = checked(event, run, info);
+    return result.radio ? { ...result, radio: { ...result.radio, lines: result.radio.lines.map((l) => ({ ...l, way: wayOf(l) })) } } : result;
+  };
+  const checked = (event, { input, result }, info) => {
     if (!result.radio?.lines.some((l) => l.text.startsWith('That feels hooked up'))) return result;
     try {
       const { lines, driver } = reviewRun(event, input, info, result);
@@ -136,6 +149,7 @@ export function createGame({ store, now = () => Date.now(), roundMs = 86_400_000
         ...e,
         left: e.runs - (counts[id] ?? 0),
         best: mine ? { score: mine.score, input: mine.input, result: fresh(id, mine, info) } : null,
+        place: standing(rank([...best.filter((r) => r.event === id), ...rivals(round, id)], id), player.id),
       }];
     }));
     events.long = { ...LONG, left: LONG.runs - (counts.long ?? 0), best: null };

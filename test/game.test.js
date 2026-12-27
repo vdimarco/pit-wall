@@ -317,3 +317,16 @@ test('beating a rival who retired still pays', async () => {
   }
   assert.ok(found);
 });
+
+test('the state says where you stand in every event and which way the advice points', async () => {
+  const { game, a } = await world();
+  const before = (await game.state(a)).events;
+  for (const id of ['quali', 'race', 'trap']) assert.deepEqual([before[id].place.position, before[id].place.field > 5, before[id].place.leader.score > 0], [0, true, true]);
+  assert.equal(before.long.place, undefined); // practice has no board
+  const out = await quali(game, a);
+  const { quali: now, trap } = (await game.state(a)).events;
+  assert.deepEqual([now.place.position, now.place.field, now.place.ahead], [out.position, out.field, out.ahead]);
+  assert.equal(trap.place.position, 0);
+  const lines = now.best.result.radio.lines.filter((l) => l.part && setup[l.part] !== undefined);
+  assert.ok(lines.length && lines.every((l) => l.way === 'up' || l.way === 'down'));
+});
