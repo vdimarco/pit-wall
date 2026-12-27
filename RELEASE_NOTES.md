@@ -9,7 +9,7 @@ Open pages update themselves. If yours looks old, reload it once.
 - **The driver now looks at your parts.** Before, the driver only checked the setup sliders, so "all good" could mean a perfect setup on the wrong car. Now you hear which parts to swap, what that is worth, and when only a different car and a new setup will do. Swaps always fit the 100-credit budget.
 - **Older reports are fixed too.** A best run that said all was well gets a new report when you open the race.
 - **The gap to beat.** After a run you see who is next on the board and by how much.
-- **Every car is on track.** The replay shows the whole leaderboard, with a running order, live gaps and a map with a dot for each car.
+- **Every car is on track.** The replay shows the whole leaderboard, with every team in the running order, live gaps and a map with a dot for each car.
 - **No more bouncing.** Cars no longer hop or swerve. They hold the racing line and lean and brake smoothly.
 - **Faster to watch.** Lower, wider cameras, shorter shots and a tighter pack at the start. Lap times and scores did not change.
 

@@ -44,10 +44,10 @@ function tick(now) {
 
 // every car: the running order down the side, and a dot each on the map
 function board(rivals, team, color, map) {
-  const up = rivals.filter((r) => !r.behind); const down = rivals.filter((r) => r.behind); const all = [...up].reverse().concat({ me: true, team, color }, down); const at = up.length; const from = Math.max(0, Math.min(at - 5, all.length - 10));
-  const rows = all.map((r, i) => (i < from || i >= from + 10 ? '' : `<li class="${r.me ? 'me' : ''}"><span>${(rivals.first ?? 0) + i + 1}</span><i style="background:${esc(r.color)}"></i><b>${esc(r.team)}</b><em ${r.me ? '' : `data-gap="${rivals.indexOf(r)}"`}>${r.me ? 'you' : esc(r.note ?? '')}</em></li>`)).join('');
+  const up = rivals.filter((r) => !r.behind); const down = rivals.filter((r) => r.behind); const all = [...up].reverse().concat({ me: true, team, color }, down);
+  const rows = all.map((r, i) => `<li class="${r.me ? 'me' : ''}"><span>${(rivals.first ?? 0) + i + 1}</span><i style="background:${esc(r.color)}"></i><b>${esc(r.team)}</b><em ${r.me ? '' : `data-gap="${rivals.indexOf(r)}"`}>${r.me ? 'you' : esc(r.note ?? '')}</em></li>`).join('');
   const dot = (c, name, r) => `<circle data-dot="${name}" r="${r}" fill="${esc(c)}" stroke="${name === 'me' ? '#fff' : '#0b0d12'}" stroke-width="1.6"/>`;
-  return `<ol class="tv-board">${rows}</ol>${map ? `<svg class="tv-map" viewBox="-6 -6 112 112" aria-hidden="true"><path d="M${map.map((p) => p.join(' ')).join('L')}Z" fill="none" stroke="#0b0d12b0" stroke-width="7"/><path d="M${map.map((p) => p.join(' ')).join('L')}Z" fill="none" stroke="#ffffffc8" stroke-width="2.4"/>${rivals.map((r, i) => dot(r.color, i, 3.4)).join('')}${dot(color, 'me', 4.6)}</svg>` : ''}`;
+  return `<ol class="tv-board" style="--n:${all.length}">${rows}</ol>${map ? `<svg class="tv-map" viewBox="-6 -6 112 112" aria-hidden="true"><path d="M${map.map((p) => p.join(' ')).join('L')}Z" fill="none" stroke="#0b0d12b0" stroke-width="7"/><path d="M${map.map((p) => p.join(' ')).join('L')}Z" fill="none" stroke="#ffffffc8" stroke-width="2.4"/>${rivals.map((r, i) => dot(r.color, i, 3.4)).join('')}${dot(color, 'me', 4.6)}</svg>` : ''}`;
 }
 function place(dot, map, share) { if (!dot || !map) return; const f = (((share % 1) + 1) % 1) * map.length; const i = Math.floor(f) % map.length; const a = map[i]; const b = map[(i + 1) % map.length]; const u = f - Math.floor(f); dot.setAttribute('cx', (a[0] + (b[0] - a[0]) * u).toFixed(2)); dot.setAttribute('cy', (a[1] + (b[1] - a[1]) * u).toFixed(2)); }
 
