@@ -30,6 +30,8 @@ const FILES = {
   '/sound.js': ['sound.js', 'text/javascript'],
   '/style.css': ['style.css', 'text/css'],
   '/ui.css': ['ui.css', 'text/css'],
+  '/skin.js': ['skin.js', 'text/javascript'],
+  ...Object.fromEntries(['dunes', 'harbour', 'marsh', 'summit', 'velodrome'].map((id) => [`/posters/${id}.jpg`, [`posters/${id}.jpg`, 'image/jpeg']])),
   '/fonts/OFL.txt': ['fonts/OFL.txt', 'text/plain'],
   '/fonts/barlow-condensed-latin-800-italic.woff2': ['fonts/barlow-condensed-latin-800-italic.woff2', 'font/woff2'],
   '/fonts/barlow-semi-condensed-latin-600-normal.woff2': ['fonts/barlow-semi-condensed-latin-600-normal.woff2', 'font/woff2'],
@@ -45,7 +47,7 @@ const game = createGame({ store: sqliteStore(process.env.PITWALL_DB ?? new URL('
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const send = (status, type, data) => {
-    res.writeHead(status, { 'content-type': type.startsWith('audio/') ? type : `${type}; charset=utf-8`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+    res.writeHead(status, { 'content-type': /^(audio|image)\//.test(type) ? type : `${type}; charset=utf-8`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
     res.end(data);
   };
   if (req.method === 'GET') {

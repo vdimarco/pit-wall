@@ -7,7 +7,7 @@ dialog.command {
 }
 .command button { font:600 16px/1.15 var(--figures); touch-action:manipulation; }
 .command .primary { font-size:19px; min-height:44px; }
-.rc-shell { display:flex; flex-direction:column; width:min(100%,1360px); margin-inline:auto; min-height:100%; background:#0d1119; }
+.rc-shell { display:flex; flex-direction:column; width:min(100%,1360px); margin-inline:auto; min-height:100%; background:color-mix(in srgb, #fff 2%, var(--ink)); }
 .rc-head { display:flex; gap:18px; align-items:center; padding:8px 18px; border-bottom:1px solid var(--line); }
 .rc-head h1 { display:flex; align-items:center; gap:5px; font:italic 800 clamp(19px,2.3vw,30px)/1 var(--display); text-transform:uppercase; white-space:nowrap; }
 .rc-head > span { color:#c0cbdb; font:600 18px var(--figures); white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
@@ -16,7 +16,7 @@ dialog.command {
 .rc-body { display:flex; flex:1; }
 .rc-live { flex:1; min-width:0; display:grid; grid-template-areas:'metrics metrics' 'track console' 'brief console'; grid-template-columns:minmax(0,2fr) minmax(350px,1fr); grid-template-rows:auto 1fr auto; }
 .rc-strip { grid-area:metrics; display:grid; grid-template-columns:.7fr .9fr 1fr 1.25fr 1fr; border-bottom:1px solid var(--line); }
-.rc-strip > div { background:#131a25; padding:9px 18px; font-size:12px; text-transform:uppercase; letter-spacing:.06em; line-height:1.15; color:var(--muted); white-space:nowrap; }
+.rc-strip > div { background:color-mix(in srgb, #fff 6%, var(--ink)); padding:9px 18px; font-size:12px; text-transform:uppercase; letter-spacing:.06em; line-height:1.15; color:var(--muted); white-space:nowrap; }
 .rc-strip > div + div { border-left:1px solid var(--line); }
 .rc-strip .rc-position { color:#ff8164; }
 .rc-strip b { display:block; font-size:clamp(17px,2.4vw,32px); text-transform:none; letter-spacing:0; margin-top:2px; color:var(--text); }
@@ -31,17 +31,17 @@ dialog.command {
   position:relative; overflow:hidden; padding:18px; gap:8px;
   background:linear-gradient(#859cb50a 1px,transparent 1px) center/24px 24px,
     linear-gradient(90deg,#859cb50a 1px,transparent 1px) center/24px 24px,
-    radial-gradient(ellipse at 64% 45%, #202938, #0d1117 85%);
+    radial-gradient(ellipse at 64% 45%, color-mix(in srgb, #fff 13%, var(--ink)), color-mix(in srgb, #fff 2%, var(--ink)) 85%);
 }
 .rc-tower { z-index:1; border-radius:5px; overflow:hidden; box-shadow:0 6px 30px #0003; }
 .rc-order { --row:clamp(28px,4.5dvh,44px); list-style:none; padding:0; font-size:clamp(12px,1.12vw,15px); }
-.rc-order li { display:flex; align-items:center; gap:7px; height:var(--row); padding:0 8px 0 5px; background:#0d121bee; border-bottom:1px solid #252b35; }
+.rc-order li { display:flex; align-items:center; gap:7px; height:var(--row); padding:0 8px 0 5px; background:color-mix(in srgb, color-mix(in srgb, #fff 2%, var(--ink)) 93%, transparent); border-bottom:1px solid color-mix(in srgb, #fff 13%, var(--ink)); }
 .rc-order li[aria-current] { background:linear-gradient(100deg,#6d2b1f,#3d201a); color:white; box-shadow:inset 3px 0 var(--accent); }
 .rc-order li[aria-current] strong, .rc-order li[aria-current] span:first-child { color:white; }
 .rc-order span:first-child { width:1.5em; text-align:right; color:#ccd3dc; }
 .rc-order b { flex:1; min-width:0; border-left:3px solid var(--team); padding-left:7px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .rc-order strong { color:#bdc7d8; font-size:.94em; font-weight:500; min-width:3.6em; text-align:right; }
-.rc-ring { display:inline-block; width:1em; height:1em; border-radius:50%; border:3px solid; flex:none; vertical-align:-.14em; background:#0b0d12; }
+.rc-ring { display:inline-block; width:1em; height:1em; border-radius:50%; border:3px solid; flex:none; vertical-align:-.14em; background:var(--ink); }
 .rc-visual { height:100%; min-height:160px; min-width:0; position:relative; }
 .rc-map { position:absolute; width:100%; height:calc(100% - 52px); top:24px; }
 .rc-dash { position:absolute; bottom:0; width:100%; display:flex; flex-wrap:wrap; justify-content:center; gap:2px 16px; color:#e4eaf4; font-size:clamp(13px,1.5vw,20px); font-weight:700; }
@@ -50,11 +50,11 @@ dialog.command {
 .rc-flag-status { display:flex; align-items:center; justify-content:center; gap:10px; font:650 12px/1.2 var(--figures); letter-spacing:.04em; text-transform:uppercase; }
 .rc-flag-status b::before { display:inline-block; content:''; width:7px; height:7px; margin-right:6px; border-radius:50%; background:currentColor; }
 .rc-flag-status span { color:#bdc7d8; }
-.rc-progress, .rc-wear { height:4px; background:#28303e; overflow:hidden; }
+.rc-progress, .rc-wear { height:4px; background:color-mix(in srgb, #fff 16%, var(--ink)); overflow:hidden; }
 .rc-progress { position:absolute; inset:auto 0 0; }
 .rc-progress i, .rc-wear i { display:block; height:100%; background:var(--accent); }
 .rc-console { grid-area:console; display:flex; flex-direction:column; justify-content:center; gap:clamp(12px,2.6dvh,30px); border-left:1px solid var(--line); padding:clamp(16px,1.8vw,26px); }
-.rc-radio { min-height:5.5em; padding:12px 14px; background:linear-gradient(100deg,#202a37,#161d29); border-left:3px solid var(--livery); font-size:15px; line-height:1.38; color:#d5deea; }
+.rc-radio { min-height:5.5em; padding:12px 14px; background:linear-gradient(100deg,color-mix(in srgb, #fff 13%, var(--ink)),color-mix(in srgb, #fff 7%, var(--ink))); border-left:3px solid var(--livery); font-size:15px; line-height:1.38; color:#d5deea; }
 .rc-radio b { display:block; font:700 12px/1.2 var(--figures); margin-bottom:4px; text-transform:uppercase; letter-spacing:.08em; color:#ff937b; }
 .rc-tyres > div:first-child, .rc-title, .rc-pit-title { display:flex; gap:8px; align-items:center; font-size:15px; }
 .rc-grid .rc-tyres { display:none; }
@@ -68,10 +68,10 @@ dialog.command {
 .rc-pit { grid-template-columns:repeat(5,1fr); }
 .command .rc-pit button { display:grid; justify-items:center; align-items:center; gap:5px; padding:10px 0; font-size:13px; }
 .rc-pit .rc-ring { font-size:19px; border-width:4px; }
-.rc-modes button, .rc-pit button, .rc-transport button:not(.primary) { background:#171e29; border-color:#333e50; }
+.rc-modes button, .rc-pit button, .rc-transport button:not(.primary) { background:color-mix(in srgb, #fff 8%, var(--ink)); border-color:color-mix(in srgb, #fff 22%, var(--ink)); }
 .command button:not(.primary):enabled:hover { border-color:#899bb5; }
-.rc-modes [aria-pressed=true] { border-color:#e6edf9; color:#101521; background:#e6edf9; font-weight:700; }
-.rc-pit [aria-pressed=true] { border-color:var(--rubber); color:white; background:color-mix(in srgb,var(--rubber) 14%,#121722); box-shadow:inset 0 -2px var(--rubber); }
+.rc-modes [aria-pressed=true] { border-color:#e6edf9; color:color-mix(in srgb, #fff 4%, var(--ink)); background:#e6edf9; font-weight:700; }
+.rc-pit [aria-pressed=true] { border-color:var(--rubber); color:white; background:color-mix(in srgb,var(--rubber) 14%,color-mix(in srgb, #fff 5%, var(--ink))); box-shadow:inset 0 -2px var(--rubber); }
 .rc-transport { grid-template-columns:1.5fr 1fr 58px; }
 .rc-transport button { padding:4px 6px; }
 .rc-transport button:last-child { color:#d0d9e6; font-variant-numeric:tabular-nums; }
@@ -197,27 +197,27 @@ dialog.command {
 
 .rc-camera { position:absolute; inset:0; visibility:hidden; }
 .rc-filming .rc-camera { visibility:visible; }
-.rc-filming .rc-map { width:42%; height:36%; right:0; top:42px; filter:drop-shadow(0 2px 4px #0308136b); }
-.rc-track [data-rc=camera] { position:absolute; bottom:12px; right:14px; padding:5px 12px; color:white; background:#0b0f18dd; border:1px solid #ffffff42; }
-.rc-filming .rc-dash, .rc-filming .rc-flag-status { width:max-content; padding:6px 10px; background:#0b101bea; border-radius:5px; }
+.rc-filming .rc-map { width:42%; height:36%; right:0; top:42px; filter:drop-shadow(0 2px 4px color-mix(in srgb, var(--ink) 42%, transparent)); }
+.rc-track [data-rc=camera] { position:absolute; bottom:12px; right:14px; padding:5px 12px; color:white; background:color-mix(in srgb, color-mix(in srgb, #fff 1%, var(--ink)) 87%, transparent); border:1px solid #ffffff42; }
+.rc-filming .rc-dash, .rc-filming .rc-flag-status { width:max-content; padding:6px 10px; background:color-mix(in srgb, color-mix(in srgb, #fff 2%, var(--ink)) 92%, transparent); border-radius:5px; }
 .rc-filming .rc-dash { left:0; }
 .rc-filming .rc-flag-status { margin-left:auto; }
 .rc-filming .rc-tower { align-self:start; width:100%; }
 .rc-filming .rc-order { --row:clamp(22px,4dvh,36px); font-size:14px; }
-.rc-filming .rc-order li:not([aria-current]) { background:#0b0f18d9; }
+.rc-filming .rc-order li:not([aria-current]) { background:color-mix(in srgb, color-mix(in srgb, #fff 1%, var(--ink)) 85%, transparent); }
 .rc-order .rc-rival { box-shadow:inset 3px 0 #79d2ff; }
 .rc-rival strong, .rc-forecast { color:#84d4ff; }
-.rc-brief { grid-area:brief; padding:14px 18px; border-top:1px solid var(--line); background:#10151d; line-height:1.4; font-size:14px; }
+.rc-brief { grid-area:brief; padding:14px 18px; border-top:1px solid var(--line); background:color-mix(in srgb, #fff 3%, var(--ink)); line-height:1.4; font-size:14px; }
 .rc-brief > div { display:flex; justify-content:space-between; flex-wrap:wrap; gap:2px 12px; }
 .rc-bulletin { color:#b4c0d3; margin-top:5px; }
 .rc-radio { overflow-wrap:anywhere; }
 .rc-actions:has([data-rc=next]) { grid-template-columns:1.35fr 1fr 1fr; }
 .rc-actions button { padding:6px; }
-.rc-prize { padding:12px 15px; border-left:3px solid var(--accent); background:linear-gradient(105deg,#222631,#151c28); margin-top:16px; }
+.rc-prize { padding:12px 15px; border-left:3px solid var(--accent); background:linear-gradient(105deg,color-mix(in srgb, #fff 11%, var(--ink)),color-mix(in srgb, #fff 7%, var(--ink))); margin-top:16px; }
 .rc-standing { display:flex; align-items:center; justify-content:space-between; font:700 19px var(--figures); margin-bottom:4px; }
 .rc-standing b { text-transform:uppercase; font:italic 800 clamp(23px,2.4vw,32px)/1.12 var(--display); }
 .rc-prize > strong { color:#d9e1ed; font-size:14px; font-weight:500; }
-.rc-prize.rc-champion { background:linear-gradient(105deg,#382c13,#191d25); border-color:var(--slow); }
+.rc-prize.rc-champion { background:linear-gradient(105deg,#382c13,color-mix(in srgb, #fff 7%, var(--ink))); border-color:var(--slow); }
 .rc-champion .rc-standing { color:var(--slow); }
 .rc-practice { margin-top:16px; }
 .rc-prize .num { color:var(--slow); font-weight:750; font-size:20px; margin:3px 0; }

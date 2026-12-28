@@ -33,7 +33,8 @@ For browser checks, run `npx playwright install chromium` or set `CHROMIUM_PATH`
 - Results are calculated on the server. Rival cars are hidden until the round closes.
 - After each run your driver reports what is costing time. Better drivers notice more (1 to 3 things).
 - Pause, resume or skip a replay with its on-screen controls. Escape skips. Sound & replay controls automatic playback. Reduced motion disables automatic playback. Browsers without accelerated WebGL get a circuit map with timing and replay controls.
-- A strip on every screen shows position, gap, best, budget and runs. Its numbers come from `place` in `/api/state`.
+- A dock on every screen shows position, gap, best, budget and runs over the main button. Its numbers come from `place` in `/api/state`.
+- Each circuit lends its colour to the page (`data-place` in `ui.css`) and the garage takes the team's (`skin.js`). `public/posters/` holds the picture of each circuit that shows until the 3D view is ready, or instead of it.
 - Turn the phone sideways for the landscape layout. Open pages reload themselves when a new version is live.
 - Under **Race → Sound & replay**, tap an engine to preview a launch, two upshifts and braking without using a run. The music recedes during replays and previews. Select **Engine only on track** to keep the music in the menus and hear the engine alone in replays.
 - Season points go to the top 10 human teams in each closed race. A team's best result of the day in each competition counts (last 30 days). Races 2 to 10 pay only when at least two teams entered.

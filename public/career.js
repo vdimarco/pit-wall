@@ -526,6 +526,7 @@ export function profileCar(className = 'cup-car') {
   </svg>`;
 }
 
+const PLACE = { 'Qasr Sands': 'dunes', 'Port Verane': 'harbour', 'Fenwick Park': 'marsh', Kaldberg: 'summit', 'Altamira Ring': 'velodrome' };
 function championship(team, state, draft) {
   const { series } = team;
   const { rounds } = series;
@@ -539,11 +540,10 @@ function championship(team, state, draft) {
   const track = entry.eligible ? round.track.name : next?.name;
   const weather = entry.eligible ? round.weather : next?.weather;
   const rival = table.find(r => r.id === entry.rivalId);
-  const race = track ? `<div class="cup-next">
+  const race = track ? `<div class="cup-next" data-track="${PLACE[track] ?? ''}">
       <span class="career-label">Season ${entry.season} · Round ${entry.round} / ${ROUNDS}</span>
-      <h2>${esc(track)}</h2>
+      <h2 style="--n:${Math.max(...track.split(' ').map((w) => w.length))}">${track.split(' ').map(esc).join('<br> ')}</h2>
       ${weather ? `<p>${['Dry', 'Damp', 'Wet'][weather.rain]} · ${esc(weather.temp)} °C${entry.eligible && round.gp.grid ? ` · Grid P${round.gp.grid}` : ''}</p>` : ''}
-      ${profileCar()}
       <button data-act="championship"${entry.eligible ? '' : ` data-id="${entry.nextRace}"`}>Race command <small>Uses no runs</small>
         <svg viewBox="0 0 26 16" aria-hidden="true"><path d="M1 8H23M16 1L23 8L16 15"/></svg></button>
     </div>` : '<p class="cup-closed">More races at midnight UTC. Your season carries over.</p>';
