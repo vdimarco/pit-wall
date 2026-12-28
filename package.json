@@ -9,6 +9,8 @@
     "start": "node server/server.js",
     "test": "node --test",
     "playtest": "node tools/playtest.js",
+    "build:audio": "node tools/build-cockpit.js",
+    "playtest:music": "node tools/check-music.js",
     "playtest:audio": "node tools/check-audio.js",
     "playtest:command": "node tools/check-command.js",
     "balance:command": "node tools/command-balance.js",

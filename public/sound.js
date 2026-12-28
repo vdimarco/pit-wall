@@ -1,9 +1,13 @@
 // The player: which music and engine are on, how loud, and when they run.
 import { TRACKS, createBand } from './music.js';
-import { ENGINES, createEngine, prepareEngine } from './engine.js';
+import { ENGINES, prepareEngine } from './engine.js';
 
-export const CHOICES = { music: TRACKS, engine: ENGINES };
-const FIRST = { music: 'neon', engine: 'v6' };
+const score = {
+  slip: { name: 'Slipstream', about: 'Breakbeat & strings' },
+  night: { name: 'Night Shift', about: 'Late-night groove' },
+};
+export const CHOICES = { music: { ...score, ...TRACKS }, engine: ENGINES };
+const FIRST = { music: 'slip', engine: 'v8' };
 
 const read = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
 const write = (key, value) => { try { localStorage.setItem(key, value); } catch { /* private mode: lasts until reload */ } };
@@ -21,6 +25,7 @@ let engine;
 let step = 0;
 let next = 0;
 let racingUntil = 0;
+let engineOnly = read('pw-engine-only') === 'on';
 let preview;
 let previewId = 0;
 let kit;
@@ -28,7 +33,7 @@ const out = {};
 // Both are mixed at 60. Above that point, keep headroom for exhaust peaks.
 function loud(kind) {
   const relative = volume[kind] / 60;
-  return kind === 'engine' && relative > 1 ? relative : relative ** 1.6;
+  return relative > 1 ? relative : relative ** 1.6;
 }
 
 const fill = () => {
@@ -40,27 +45,84 @@ const fill = () => {
   }
 };
 
+// Keep the rhythm running under the car. A fast dip makes space for
+// the launch, then the music returns gently at the end of the replay.
+function mixMusic(manual = false) {
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const quiet = preview || racingUntil > now;
+  const backing = engineOnly ? 0 : 0.2;
+  const level = out.music.gain;
+  level.cancelScheduledValues(now);
+  level.setTargetAtTime(loud('music') * (quiet ? backing : 1), now, quiet || manual ? 0.035 : 0.19);
+  if (racingUntil > now) level.setTargetAtTime(loud('music'), racingUntil, 0.19);
+}
+
+function synth(group, id) {
+  Object.assign(group, createBand(ctx, group.fader, id));
+  step = next = 0;
+  if (!document.hidden) timer = setInterval(fill, 60);
+}
+
+async function playScore(group) {
+  const { id, fader, controller } = group;
+  const timeout = setTimeout(() => controller.abort(), 12000);
+  try {
+    const res = await fetch(`/audio/${id}.mp3`, { signal: controller.signal });
+    if (!res.ok) throw new Error('Soundtrack unavailable');
+    const audio = await ctx.decodeAudioData(await res.arrayBuffer());
+    if (group !== band) return;
+    const source = group.source = ctx.createBufferSource();
+    source.buffer = audio;
+    source.loop = true;
+    source.connect(fader);
+    source.start();
+  } catch {
+    if (group !== band) return;
+    synth(group, 'neon');
+  } finally {
+    clearTimeout(timeout);
+  }
+  fader.gain.setTargetAtTime(1, ctx.currentTime, 0.13);
+}
+
 function setBand() {
-  if (band?.id === choice.music) return;
-  band?.fader.gain.setTargetAtTime(0, ctx.currentTime, 0.08);
-  const old = band?.fader;
-  if (old) setTimeout(() => old.disconnect(), 800);
+  clearInterval(timer);
+  timer = null;
+  const id = choice.music;
+  if (band?.id === id) {
+    if (band.play && !document.hidden) timer = setInterval(fill, 60);
+    return;
+  }
+  const old = band;
   band = null;
-  if (choice.music === 'off') return;
+  if (old) {
+    old.controller?.abort();
+    old.fader.gain.setTargetAtTime(0, ctx.currentTime, 0.08);
+    old.source?.stop(ctx.currentTime + 0.5);
+    setTimeout(() => old.fader.disconnect(), 700);
+  }
+  if (id === 'off') return;
   const fader = ctx.createGain();
+  fader.gain.value = 0;
   fader.connect(out.music);
-  band = { id: choice.music, fader, ...createBand(ctx, fader, choice.music) };
-  step = 0;
-  next = 0;
+  band = { id, fader };
+  if (score[id]) {
+    band.controller = new AbortController();
+    playScore(band);
+  } else {
+    synth(band, id);
+    fader.gain.setTargetAtTime(1, ctx.currentTime, 0.1);
+  }
 }
 
 // Keep a reference to this choice while its files decode. Switching engines
 // abandons the old choice, so late downloads can't replace the new sound.
 function loadEngine() {
   const id = choice.engine;
-  if (!ctx || id === 'off' || (kit?.id === id && !kit.sounds?.includes(null))) return;
+  if (!ctx || id === 'off' || (kit?.id === id && !kit.incomplete)) return;
   const next = { id };
-  next.ready = prepareEngine(ctx, id).then(sounds => { next.sounds = sounds; });
+  next.ready = prepareEngine(ctx, id).then(player => { Object.assign(next, player); });
   kit = next;
 }
 
@@ -81,21 +143,25 @@ async function sync() {
     }
   }
   if (!ctx) return;
-  clearInterval(timer);
-  timer = null;
   setBand();
   if (!wanted) return void ctx.suspend();
   loadEngine();
-  if (band) timer = setInterval(fill, 60);
   if (ctx.state !== 'running') await ctx.resume().catch(() => {});
 }
 
+export const engineOnlyOnTrack = () => engineOnly;
+export function setEngineOnly(on) {
+  engineOnly = on;
+  write('pw-engine-only', on ? 'on' : 'off');
+  mixMusic(true);
+}
 export const chosen = (kind) => choice[kind];
 export const volumeOf = (kind) => volume[kind];
 export function setVolume(kind, value) {
   volume[kind] = Number(value);
   write(`pw-${kind}-volume`, value);
-  if (ctx) out[kind].gain.setTargetAtTime(loud(kind), ctx.currentTime, 0.03);
+  if (kind === 'music') mixMusic(true);
+  else if (ctx) out.engine.gain.setTargetAtTime(loud(kind), ctx.currentTime, 0.03);
 }
 export async function choose(kind, id) {
   const onTrack = !!engine && !preview;
@@ -125,11 +191,12 @@ function sample() {
     else engineOff();
   };
   preview = setInterval(tick, 16);
+  mixMusic();
   tick();
 }
 function rev(revs, load, gear, jump) {
-  if (!kit?.sounds || (!kit.sounds[0] && !kit.sounds[1]) || choice.engine === 'off' || ctx?.state !== 'running') return;
-  engine ??= createEngine(ctx, out.engine, choice.engine, kit.sounds);
+  if (!kit?.create || choice.engine === 'off' || ctx?.state !== 'running') return;
+  engine ??= kit.create(out.engine);
   engine.set(revs, load, gear, jump);
 }
 
@@ -140,18 +207,21 @@ export function engineAt(revs, load, gear, jump) {
 }
 export function engineOff() {
   previewId++;
-  clearInterval(preview);
-  preview = null;
+  if (preview) {
+    clearInterval(preview);
+    preview = null;
+    mixMusic();
+  }
   engine?.stop();
   engine = null;
 }
 export function racing(seconds) {
   if (seconds) { engineOff(); loadEngine(); }
-  if (ctx) racingUntil = ctx.currentTime + seconds;
+  if (ctx) { racingUntil = ctx.currentTime + seconds; mixMusic(); }
 }
 
 // for checks: is the audio clock running, and what is playing
-export const soundState = () => ({ state: ctx?.state ?? 'none', music: timer ? band.id : null, engine: !!engine, step });
+export const soundState = () => ({ state: ctx?.state ?? 'none', music: timer || band?.source ? band.id : null, engine: !!engine, step });
 
 // browsers only allow sound after a tap
 const unlock = () => { if (ctx?.state !== 'running') sync(); };

@@ -18,6 +18,9 @@ const FILES = {
   '/garage.js': ['garage.js', 'text/javascript'],
   '/graphics.js': ['graphics.js', 'text/javascript'],
   '/music.js': ['music.js', 'text/javascript'], '/engine.js': ['engine.js', 'text/javascript'], '/longrun.js': ['longrun.js', 'text/javascript'], '/reload.js': ['reload.js', 'text/javascript'], '/stage.js': ['stage.js', 'text/javascript'],
+  '/audio/slip.mp3': ['audio/slip.mp3', 'audio/mpeg'],
+  '/audio/night.mp3': ['audio/night.mp3', 'audio/mpeg'],
+  '/lib/cockpit.js': ['lib/cockpit.js', 'text/javascript'],
   '/audio/exhaust.wav': ['audio/exhaust.wav', 'audio/wav'],
   '/audio/shift.wav': ['audio/shift.wav', 'audio/wav'],
   '/audio/v6.wav': ['audio/v6.wav', 'audio/wav'],
@@ -36,7 +39,7 @@ const game = createGame({ store: sqliteStore(process.env.PITWALL_DB ?? new URL('
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const send = (status, type, data) => {
-    res.writeHead(status, { 'content-type': type === 'audio/wav' ? type : `${type}; charset=utf-8`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+    res.writeHead(status, { 'content-type': type.startsWith('audio/') ? type : `${type}; charset=utf-8`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
     res.end(data);
   };
   if (req.method === 'GET') {

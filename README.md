@@ -5,12 +5,13 @@ A phone-first racing manager. No driving: you buy parts, set up the car, call th
 ## Run
 
     npm install    # Node 24 or newer
+    npm run build:audio  # optional for local play, see Audio below
     npm start      # http://localhost:4650
     npm test
     npm run balance
     node tools/circuits.mjs
 
-For browser checks, run `npx playwright install chromium` or set `CHROMIUM_PATH` to an installed Chromium executable. `npm run playtest` plays all four modes on a temporary in-memory server with WebGL off. `npm run playtest -- --gpu` requires hardware WebGL and checks the same journey in 3D. Both include starting a team, a complete Race Command practice and a Hot Lap telemetry comparison. `npm run playtest:audio` captures the browser's engine mix and checks for clipping, silence and playback after a pause. `npm run playtest:career` checks upgrades, rewards and run history across two tabs. `npm run playtest:command` exercises late orders, a slow connection and recovery after a failed lap. `npm run balance:command` compares 16 practice strategies over 60 races.
+For browser checks, run `npx playwright install chromium` or set `CHROMIUM_PATH` to an installed Chromium executable. `npm run playtest` plays all four modes on a temporary in-memory server with WebGL off. `npm run playtest -- --gpu` requires hardware WebGL and checks the same journey in 3D. Both include starting a team, a complete Race Command practice and a Hot Lap telemetry comparison. `npm run playtest:music` checks track switching, volume, saved preferences and engine-only playback. After `npm run build:audio`, `npm run playtest:audio` captures the browser's engine mix and checks for clipping, silence and playback after a pause. `npm run playtest:career` checks upgrades, rewards and run history across two tabs. `npm run playtest:command` exercises late orders, a slow connection and recovery after a failed lap. `npm run balance:command` compares 16 practice strategies over 60 races.
 
 ## Rules
 
@@ -31,7 +32,7 @@ For browser checks, run `npx playwright install chromium` or set `CHROMIUM_PATH`
 - Pause, resume or skip a replay with its on-screen controls. Escape skips. Sound & replay controls automatic playback. Reduced motion disables automatic playback. Browsers without accelerated WebGL get a circuit map with timing and replay controls.
 - A strip on every screen shows position, gap, best, budget and runs. Its numbers come from `place` in `/api/state`.
 - Turn the phone sideways for the landscape layout. Open pages reload themselves when a new version is live.
-- Under **Race → Sound & replay**, tap V6 turbo, V8 or V10 to hear a launch, two upshifts and braking without using a run. Engine and music volumes are independent. Replays use your car’s gearing, speed and acceleration to mix the engine in Web Audio. The short loops and shift in `public/audio/` were edited from generated engine effects. Only the chosen engine and shared layers load.
+- Under **Race → Sound & replay**, tap an engine to preview a launch, two upshifts and braking without using a run. The music recedes during replays and previews. Select **Engine only on track** to keep the music in the menus and hear the engine alone in replays.
 - Season points go to the top 10 human teams in each closed race. A team's best result of the day in each competition counts (last 30 days). Races 2 to 10 pay only when at least two teams entered.
 
 ## Hosting
@@ -44,3 +45,11 @@ For an existing hosted database, replacing only the `public.pitwall` function de
 
 - No passwords: a team is a token stored in the browser. Clearing storage loses the team.
 - Join limiting is by connection address, so behind a proxy it is shared by everyone.
+
+## Audio
+
+**V8 onboard** uses the [Williams FW29 cockpit recording by Pole Position Production](https://pole.se/product/f1-williams-fw29-2007/) from the [Sonniss 2016 Game Audio bundle](https://sonniss.com/gameaudiogdc/). The player follows the simulated car’s speed, gearing and load. It blends steady running, acceleration, shifting and engine braking from both cockpit microphones.
+
+The Vercel build runs `npm run build:audio`. For local use, review the [Sonniss bundle license](https://sonniss.com/gdc-bundle-license/) before running that command. It retrieves selected ranges of take 3 from the bundle mirror, verifies their digests and builds the game player under `public/lib/`. Keep the source audio and generated player out of version control. The license covers the finished game and prohibits redistribution of the sound effects themselves.
+
+Local builds without the onboard player use a generated V8. The V6 turbo and V10 also use generated effects. **Slipstream** and **Night Shift** are original instrumental tracks created with Sound and edited for looping. The six earlier synthesized tracks remain selectable. Music and engine preferences are saved separately.

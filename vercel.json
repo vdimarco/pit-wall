@@ -1,6 +1,6 @@
 {
   "outputDirectory": "public",
-  "buildCommand": "mkdir -p public/lib && cp node_modules/three/build/three.core.min.js node_modules/three/build/three.module.min.js public/lib/",
+  "buildCommand": "npm run build:audio && mkdir -p public/lib && cp node_modules/three/build/three.core.min.js node_modules/three/build/three.module.min.js public/lib/",
   "rewrites": [
     {
       "source": "/api/:route*",

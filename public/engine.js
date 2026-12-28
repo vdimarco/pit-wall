@@ -1,8 +1,8 @@
 // The exhaust and the higher, pitched engine note run independently. Their
 // playback rates are relative to the RPM of each sound at full throttle.
 export const ENGINES = {
+  v8: { name: 'V8 onboard', about: 'Williams FW29', rate: 1.10, exhaust: 0.79, body: 0.53, bright: 5100 },
   v6: { name: 'V6 turbo', about: 'Deep growl', rate: 1.61, exhaust: 1.06, body: 0.43, bright: 6400 },
-  v8: { name: 'V8', about: 'Heavy rumble', rate: 1.10, exhaust: 0.79, body: 0.53, bright: 5100 },
   v10: { name: 'V10', about: 'High howl', rate: 2.12, exhaust: 1.35, body: 0.32, bright: 8100 },
 };
 
@@ -25,8 +25,18 @@ function buffer(ctx, name) {
   return buffers.get(name);
 }
 
-export function prepareEngine(ctx, id) {
-  return Promise.all([buffer(ctx, id), buffer(ctx, 'exhaust'), buffer(ctx, 'shift')]);
+export async function prepareEngine(ctx, id) {
+  if (id === 'v8') {
+    // The licensed onboard player ships with built games. Keep the original
+    // V8 available for offline development and interrupted downloads.
+    try { return (await import('./lib/cockpit.js')).prepare(ctx); }
+    catch { console.warn('Cockpit unavailable. Using the generated V8.'); }
+  }
+  const sounds = await Promise.all([buffer(ctx, id), buffer(ctx, 'exhaust'), buffer(ctx, 'shift')]);
+  return {
+    incomplete: sounds.includes(null),
+    create: sounds[0] || sounds[1] ? destination => createEngine(ctx, destination, id, sounds) : null,
+  };
 }
 
 // A short rush of air as the turbo releases pressure on lift-off.
@@ -48,7 +58,7 @@ function relief(ctx, out) {
   };
 }
 
-export function createEngine(ctx, destination, id, [note, body, shift]) {
+function createEngine(ctx, destination, id, [note, body, shift]) {
   const voice = ENGINES[id];
   const out = ctx.createGain();
   out.gain.value = 0;

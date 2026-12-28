@@ -78,7 +78,7 @@ try {
   const samples = new Set();
   page.on('response', response => {
     const path = new URL(response.url()).pathname;
-    if (path.startsWith('/audio/') && response.ok()) samples.add(path);
+    if (response.ok()) samples.add(path);
   });
   await page.addInitScript(monitor);
   await page.goto(base);
@@ -135,8 +135,8 @@ try {
 
   // Closing the panel while a preview is loading must cancel that preview.
   const delayed = Promise.withResolvers();
-  await page.route('**/audio/v8.wav', route => delayed.resolve(route), { times: 1 });
-  await pick('v8');
+  await page.route('**/audio/v6.wav', route => delayed.resolve(route), { times: 1 });
+  await pick('v6');
   const pending = await delayed.promise;
   await page.getByRole('button', { name: 'Sound & replay' }).tap();
   await pending.continue();
@@ -157,7 +157,9 @@ try {
       else assert.ok(rms > preview[id], id + ' full volume should be louder than the default');
     }
   }
-  for (const id of ['v6', 'v8', 'v10', 'shift', 'exhaust']) {
+  assert.ok(samples.has('/lib/cockpit.js'), 'The Williams onboard player did not load');
+  assert.ok(!samples.has('/audio/v8.wav'), 'Unexpected fallback to generated V8');
+  for (const id of ['v6', 'v10', 'shift', 'exhaust']) {
     assert.ok(samples.has('/audio/' + id + '.wav'), 'Missing sample ' + id);
   }
   await clear();
@@ -175,7 +177,7 @@ try {
   await active(false);
   await quiet('off', 300);
 
-  await pick('v6');
+  await pick('v8');
   await active(true);
   await volume.press('Home');
   for (let i = 0; i < 6; i++) await volume.press('PageUp');

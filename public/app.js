@@ -1,5 +1,5 @@
 import { podium, trackMap, telemetry, lapChart, carArt, helmet } from './graphics.js';
-import { CHOICES, chosen, choose, volumeOf, setVolume, engineOff } from './sound.js';
+import { CHOICES, chosen, choose, volumeOf, setVolume, engineOff, engineOnlyOnTrack, setEngineOnly } from './sound.js';
 import { longRun } from './longrun.js';
 import { watchVersion, sameRelease } from './reload.js';
 import { mountStage, playStage, skipStage, stageLive } from './stage.js';
@@ -331,7 +331,10 @@ function soundPanel() {
   return `${toggle}<div class="card">
     <label class="row">Auto replay<input type="checkbox" id="auto" ${ui.auto && !noMotion() ? 'checked' : ''} ${noMotion() ? 'disabled' : ''}></label>
     ${noMotion() ? '<p class="small muted">Off while reduced motion is on. You can still watch a replay.</p>' : ''}
-    ${group('engine', 'Engine')}${group('music', 'Music')}</div>`;
+    ${group('engine', 'Engine')}
+    <label class="row">Engine only on track<input type="checkbox" id="engine-only" ${engineOnlyOnTrack() ? 'checked' : ''}></label>
+    <p class="small muted">Mute music during replays and engine previews.</p>
+    ${group('music', 'Music')}</div>`;
 }
 
 function commandLink() {
@@ -918,6 +921,7 @@ $app.addEventListener('input', (e) => {
 
 $app.addEventListener('change', (e) => {
   if (e.target.id === 'scope') { ui.scope = e.target.value; loadBoard().catch((x) => toast(x.message)); }
+  if (e.target.id === 'engine-only') setEngineOnly(e.target.checked);
   if (e.target.id === 'auto') { ui.auto = e.target.checked; write('pw-auto', ui.auto ? 'on' : 'off'); }
   if (e.target.dataset.stint !== undefined) { draft.stints[e.target.dataset.stint].compound = e.target.value; save(); render(); }
 });
@@ -962,7 +966,7 @@ async function boot() {
   }
 }
 // this number and --screens in style.css change together
-if (sameRelease('6')) boot();
+if (sameRelease('7')) boot();
 
 watchVersion({
   safe: () => !locked() && !dialog.open && !stageLive() && !document.activeElement?.matches('input[type=text], select'),
