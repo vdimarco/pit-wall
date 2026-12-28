@@ -1,7 +1,7 @@
 import { trackMap, replay, replaying, telemetry, lapChart, carArt, helmet } from './graphics.js';
 import { CHOICES, chosen, choose, volumeOf, setVolume } from './sound.js';
 import { longRun } from './longrun.js';
-import { watchVersion } from './reload.js';
+import { watchVersion, sameRelease } from './reload.js';
 import { mountStage, lookAt, playStage, skipStage, stageLive } from './stage.js';
 
 const $app = document.querySelector('#app');
@@ -297,17 +297,17 @@ function strip() {
   // while a new lap is on track its result stays secret
   const info = (ui.live || ui.busy) && ui.before?.event === event ? { ...state.events[event], ...ui.before } : state.events[event];
   const { place, best: mine } = info;
-  const spent = cost(); const { budget } = state.catalog; const unit = event === 'trap' ? ' km/h' : '';
+  const spent = cost(); const { budget } = state.catalog; const unit = event === 'trap' ? ', km/h' : '';
   const hours = Math.max(0, Math.floor((endsAt - Date.now()) / 3_600_000));
   const cell = (label, value, extra = '', name = '') => `<div class="${name}"><span>${label}</span><b class="num">${value}${extra && `<small>${extra}</small>`}</b></div>`;
   // a Grand Prix time is long, so it is cut to a tenth here
-  const short = (v) => (event === 'race' ? fmt(event, v).replace(/(\.\d)\d+$/, '$1') : fmt(event, v));
-  const away = (a, b) => Math.abs(a - b).toFixed(event === 'trap' ? 1 : 3) + unit;
+  const short = (v) => (event === 'race' ? fmt(event, v).replace(/(\.\d)\d+$/, '$1') : fmt(event, v).replace(' km/h', ''));
+  const away = (a, b) => Math.abs(a - b).toFixed(event === 'trap' ? 1 : 3);
   const chase = !place ? '' : !mine ? cell('To beat', short(place.leader.score), '', 'to') : out(event, mine.score) ? cell('To beat', short(place.leader.score), '', 'to')
     : place.position === 1 ? cell(place.behind ? `Ahead of ${esc(place.behind.team)}` : 'Gap', place.behind ? (out(event, place.behind.score) ? 'DNF' : away(mine.score, place.behind.score)) : '–', '', 'to lead')
       : cell(place.ahead ? `To ${esc(place.ahead.team)}` : 'Gap', place.ahead ? away(mine.score, place.ahead.score) : 'Level', '', 'to chase');
   return `<header class="strip"><div class="where"><span><b>${esc(track.name)}</b> · Race ${race + 1} of ${races}<span class="left"> · ${hours ? `${hours} h left` : 'under 1 h left'}</span></span><span class="sky">${WEATHER[weather.rain]}, ${weather.temp} °C</span></div>
-    <div class="stats">${place ? cell('Position', mine ? `P${place.position}` : '–', `/${place.field}`, 'pos') + chase + cell('Your best', mine ? short(mine.score) : '–', '', 'mine') : cell('Practice', 'No points', '', 'practice')}${cell('Budget', spent, `/${budget}`, spent > budget ? 'money bust' : 'money')}${cell('Runs', info.left, '', 'runs')}</div></header>
+    <div class="stats">${place ? cell('Position', mine ? `P${place.position}` : '–', `/${place.field}`, 'pos') + chase + cell(`Your best${unit}`, mine ? short(mine.score) : '–', '', 'mine') : cell('Practice', 'No points', '', 'practice')}${cell('Budget', spent, `/${budget}`, spent > budget ? 'money bust' : 'money')}${cell('Runs', info.left, '', 'runs')}</div></header>
     ${ui.tab === 'league' ? '' : `<div class="events">${Object.entries(state.events).filter(([, e]) => !standings || !e.practice).map(([id, e]) => `<button data-act="${standings ? 'board' : 'event'}" data-id="${id}" aria-pressed="${event === id && !(standings && ui.when === 'season')}" ${ui.live || ui.busy ? 'disabled' : ''}>${e.name}</button>`).join('')}</div>`}`;
 }
 
@@ -530,7 +530,8 @@ async function boot() {
     joinView();
   }
 }
-boot();
+// this number and --screens in style.css change together
+if (sameRelease('2')) boot();
 
 watchVersion({
   safe: () => !ui.busy && !replaying() && !stageLive() && !document.activeElement?.matches('input[type=text], select'),

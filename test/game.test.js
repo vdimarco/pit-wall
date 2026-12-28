@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createGame } from '../server/game.js';
 import { sqliteStore } from '../server/store-sqlite.js';
 import { route } from '../server/http.js';
@@ -329,4 +330,9 @@ test('the state says where you stand in every event and which way the advice poi
   assert.equal(trap.place.position, 0);
   const lines = now.best.result.radio.lines.filter((l) => l.part && setup[l.part] !== undefined);
   assert.ok(lines.length && lines.every((l) => l.way === 'up' || l.way === 'down'));
+});
+
+test('the code and the styles name the same set of screens', () => {
+  const read = (f) => readFileSync(new URL(`../public/${f}`, import.meta.url), 'utf8');
+  assert.equal(read('app.js').match(/sameRelease\('(\d+)'\)/)[1], read('style.css').match(/--screens: (\d+)/)[1]);
 });

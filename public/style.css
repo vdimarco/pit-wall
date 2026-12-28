@@ -1,5 +1,5 @@
 /* A pit wall timing screen: hairlines, condensed figures, orange only for what you press. */
-:root { --bg:#0a0c10; --raise:#12161d; --line:#262c37; --text:#f3f5f8; --muted:#9ba5b6; --accent:#ff5a36; --mine:#2a1610; --good:#3fdc86; --slow:#ffd23f; --bad:#ff6b79; --best:#c58bff;
+:root { --screens: 2; --bg:#0a0c10; --raise:#12161d; --line:#262c37; --text:#f3f5f8; --muted:#9ba5b6; --accent:#ff5a36; --mine:#2a1610; --good:#3fdc86; --slow:#ffd23f; --bad:#ff6b79; --best:#c58bff;
   --figures: "Avenir Next Condensed", "Roboto Condensed", "sans-serif-condensed", "Arial Narrow", system-ui, sans-serif;
   --top: env(safe-area-inset-top, 0px); --foot: calc(107px + env(safe-area-inset-bottom, 0px)); --head: calc(121px + var(--top)); }
 * { box-sizing: border-box; margin: 0; }
