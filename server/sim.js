@@ -3,7 +3,7 @@ import { PARTS, TYRES, TRACKS, SETUP, BUDGET } from './data.js';
 import { dayOf, raceOf } from './calendar.js';
 import { driverFeedback } from './feedback.js';
 import { GP_FROM, runGrandPrix, raceRadio } from './grandprix.js';
-import { MODES, coolingDemand } from '../public/risk.js';
+import { MODES, coolingDemand, tyreWear, wingBalance } from '../public/risk.js';
 
 const G = 9.81;
 const RHO = 1.2;
@@ -150,7 +150,7 @@ export function carModel({ parts, tune }, geo, weather, { compound, fuel, wear =
   // the rear wing costs more drag than the front
   const cdA = parts.aero.cd * (0.6 + 0.055 * (tune.rwing - 1) + 0.03 * (tune.fwing - 1)) + 0.012 * tune.cooling + 0.004 * (tune.ride - 1);
   // positive: more front than the driver wants, so the rear steps out. negative: the nose washes wide.
-  const balance = 0.011 * (tune.fwing - tune.rwing) - parts.driver.pref + 0.006 * rain;
+  const balance = wingBalance(tune, parts.driver, rain);
 
   const coolingNeed = coolingDemand(parts.engine, attack, mode, temp);
   const overheat = Math.max(0, coolingNeed - tune.cooling);
@@ -275,11 +275,8 @@ export function checkStrategy(stints, laps, rain) {
 // shared by the race and the long run
 export const fuelAt = (lap, laps) => 4 + (laps - lap) * 1.9;
 export const warmUp = (compound, weather) => WARMUP[compound] * (weather.temp < 22 ? 1.4 : 1);
-export function wearPerLap(build, geo, weather, { compound, fuel, attack }) {
-  const wrongTyre = weather.rain === 0 && (compound === 'wet' || compound === 'inter') ? 2 : 1;
-  return (TYRES[compound].wear * wrongTyre * (1 + 0.2 * (attack - 3)) *
-    (1 + Math.max(0, weather.temp - 28) * 0.02) * (1 + 0.025 * Math.max(0, 6 - (build.tune.fwing + build.tune.rwing) / 2)) *
-    (1 + 2.5 * Math.abs(carModel(build, geo, weather, { compound, fuel }).balance))) / build.parts.driver.care;
+export function wearPerLap(build, geo, weather, { compound, attack }) {
+  return tyreWear(TYRES[compound], compound, build.parts.driver, build.tune, weather, attack);
 }
 
 export function runRace(build, geo, weather, stints, attack, seed) {

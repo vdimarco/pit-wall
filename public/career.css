@@ -19,6 +19,7 @@
 .career dl { display: flex; justify-content: space-between; margin-bottom: 10px; }
 .career dd { font-size: 21px; font-weight: 700; }
 .career-goal { margin-bottom: 8px; }
+.career-goal ul { padding: 6px 0; list-style: none; font-size: 13px; line-height: 1.7; }
 .career-goal strong { display: inline-block; margin-right: 6px; color: var(--good); }
 .career .helmet { display: inline-block; width: 24px; margin-right: 6px; vertical-align: middle; }
 .career-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }

@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { PARTS, SETUP, TYRES } from '../server/data.js';
+import { stintPreview } from '../public/risk.js';
 import { gearAt, geometry, raceLaps, roundInfo, runEvent } from '../server/sim.js';
 
 const car = { engine: 'kestrel', aero: 'blade', suspension: 'steel', brakes: 'stock', driver: 'lindqvist', crew: 'solid' };
@@ -56,4 +58,37 @@ test('upshifts keep the highest usable revs and preserve the limiter tolerance',
     if (index < ratios.length - 1) assert.equal(gearAt(speed * 1.002, 100).gear, index + 2);
   }
   assert.deepEqual(gearAt(101, 100), { gear: 8, factor: 0 });
+});
+
+test('stint estimates match green laps, adjust with attack and warn before the first worn lap', () => {
+  const catalog = { parts: PARTS, tyres: TYRES };
+  const number = 3615; // dry grand prix, keep the plan regardless of any change
+  const info = roundInfo(number);
+  const stints = [{ compound: 'soft', laps: 8 }, { compound: 'medium', laps: 3 }];
+  const planned = { car, setup, attack: 3, stints, onRain: 'stay', onSafety: 'stay' };
+  const { plan, pitLoss } = stintPreview(planned, catalog, info.weather);
+  assert.deepEqual(plan.map(p => p.end), [8, 11]);
+  assert.equal(pitLoss, 22);
+  assert.equal(plan[0].cliff, 7);
+  assert.equal(stintPreview({ ...planned, attack: 1 }, catalog, info.weather).plan[0].cliff, null);
+  const result = race(number, planned);
+  assert.ok(!result.neutral.some(Boolean) && !result.rain.some(Boolean));
+  assert.deepEqual(plan.map(p => p.wear), result.stints.map(s => s.wear));
+});
+
+test('suggested single upgrades improve the actual Hot Lap within budget', () => {
+  let count = 0;
+  for (let n = 361; n <= 370; n++) {
+    const info = roundInfo(n);
+    const lap = car => runEvent('quali', { car, setup, compound: ['soft','inter','wet'][info.weather.rain] }, info, 'q', { feedback: true });
+    const original = lap(car);
+    const advice = original.radio.lines.find(line => line.suggest);
+    if (!advice) continue;
+    const { slot, id } = advice.suggest;
+    const next = lap({ ...car, [slot]: id });
+    assert.ok(next.score < original.score);
+    assert.ok(SETUP.some(s => original.radio.lines.some(l => l.part === s.id)));
+    count++;
+  }
+  assert.ok(count > 0);
 });

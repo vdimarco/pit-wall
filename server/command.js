@@ -9,6 +9,7 @@ import { geometry, raceLaps, rng, validateBuild } from './sim.js';
 const round3 = (v) => Math.round(v * 1000) / 1000;
 const tyre = (id) => typeof id === 'string' && Object.hasOwn(TYRES, id);
 const wetTyre = (rain) => rain === 2 ? 'wet' : 'inter';
+const slick = id => id !== 'wet' && id !== 'inter';
 
 function validateCalls(calls, laps) {
   if (!Array.isArray(calls) || calls.length > laps) throw new Error(`Use up to ${laps} lap calls`);
@@ -44,14 +45,35 @@ function rivalCall(car, { lap, laps, weather, neutral }, day) {
   if (lap === 1 || (lap === day.change && car.grid % 3 === 0)) return { mode };
   let pit;
   if (rain) {
-    if (car.compound !== wetTyre(rain) && left > 1) pit = wetTyre(rain);
-    else if (car.wear > 0.73 && left >= 4) pit = car.compound;
-  } else if (['wet', 'inter'].includes(car.compound)) {
+    const wrong = car.compound !== wetTyre(rain);
+    const worthSwitching = slick(car.compound) ? left >= 2 : left >= (neutral ? 4 : 6);
+    if ((wrong && worthSwitching) || (car.wear > 0.73 && left >= 4)) pit = wetTyre(rain);
+  } else if (!slick(car.compound)) {
     if (left >= 3) pit = left > 7 ? 'hard' : 'medium';
-  } else if (left >= 3 && (car.wear > 0.54 || (neutral && car.wear > 0.36))) {
-    pit = left > 6 ? 'hard' : 'medium';
+  } else if (left >= 3) {
+    const projected = car.wear + left * car.wear / car.age;
+    if ((neutral && car.wear > 0.36 && projected > 0.72) || (car.wear > 0.54 && projected > 0.85)) {
+      pit = left > 6 ? 'hard' : 'medium';
+    }
   }
   return { mode, pit };
+}
+
+// Practice engine heat is recoverable. A cool setup buys more consecutive
+// Push laps. This is distinct from the chance of permanent engine damage.
+function engineMode(car, mode, risk, neutral, events) {
+  const old = car.heat;
+  const deficit = Math.max(-4, Math.min(3, risk.need - car.build.tune.cooling));
+  const change = mode === 'push' ? 22 + 3 * deficit : mode === 'save' ? -39 + 2 * deficit : -8 + deficit;
+  car.heat = Math.max(0, Math.min(100, old + change - (neutral ? 8 : 0)));
+  // Give a full lap of warning even if Push would cross 60% and 80% at once.
+  const warning = Math.min(60, 81 - change);
+  if (car.heat > 80 && old <= 80) events.push('Power limited by heat. Switch to Save to cool down.');
+  else if (car.heat >= warning && old < warning) events.push('Heat rising. Above 80% we lose power.');
+  else if (car.heat <= 80 && old > 80) events.push('Engine cooled. Heat limit cleared.');
+  const setting = MODES[mode];
+  if (car.heat <= 80) return setting;
+  return { ...setting, power: setting.power * (1 - 0.04 * (car.heat - 80) / 20) };
 }
 
 function drive(car, call, conditions, geo) {
@@ -76,15 +98,23 @@ function drive(car, call, conditions, geo) {
     car.sick = true;
     events.push('Engine trouble. Down on power to the flag.');
   }
+  const mode = engineMode(car, call.mode, risk, neutral, events);
   const result = driveLap(build, geo, {
     ...conditions, grid: car.grid, compound: car.compound, age: car.age, wear: car.wear,
-    attack, mode: MODES[call.mode], sick: car.sick,
+    attack, mode, sick: car.sick,
   }, car.random);
+  // A dry green lap works the slicks in every major corner. Street circuits
+  // and twisty tracks reward an extra stop, low-load tracks favour staying out.
+  if (!neutral && !weather.rain && slick(car.compound)) {
+    const scuff = geo.corners.length * 0.003 + geo.track.length * 0.000002;
+    const load = call.mode === 'push' ? 1.1 : call.mode === 'save' ? 0.9 : 1;
+    result.worn = Math.min(1, result.worn + scuff * load);
+  }
   if (result.lost) events.push(`${build.parts.driver.name} ran wide (+${result.lost.toFixed(1)} s)`);
   if (car.wear <= 0.65 && result.worn > 0.65 && lap < laps) events.push('Tyre grip is falling away');
   car.wear = result.worn;
   car.age++;
-  return { time: result.time, pit, events, hot: result.hot };
+  return { time: result.time, pit, events, hot: result.hot || car.heat > 80 };
 }
 
 export function runCommand({ car, setup, compound, attack, calls = [] }, info, { grid = 10, team = 'You', color = '#ff5148' } = {}) {
@@ -107,7 +137,7 @@ export function runCommand({ car, setup, compound, attack, calls = [] }, info, {
   field.forEach((entry, i) => {
     const key = `${seed}-${entry.id}`;
     Object.assign(entry, { grid: i + 1, seed: key, random: rng(key), limit: rng(`${key}-engine`)(),
-      total: 0, age: 0, stops: 0, wear: 0, strain: 0, sick: false });
+      total: 0, age: 0, stops: 0, wear: 0, heat: 0, strain: 0, sick: false });
   });
   const conditions = (lap) => ({ lap, weather: day.weatherAt(lap), neutral: day.neutral(lap) });
   const history = [];
@@ -132,7 +162,7 @@ export function runCommand({ car, setup, compound, attack, calls = [] }, info, {
     if (lap === day.change) events.unshift(['Track drying', 'Damp track', 'Heavy rain'][weather.rain]);
     if (neutral !== day.neutral(lap - 1)) events.unshift(neutral ? 'Safety car deployed' : 'Green flag');
     history.push({ ...now, time, total: player.total, compound: player.compound, wear: Math.round(player.wear * 100),
-      mode: call.mode, pit, events, position: field.indexOf(player) + 1, gap: round3(player.total - field[0].total), hot, sick: player.sick });
+      mode: call.mode, pit, events, position: field.indexOf(player) + 1, gap: round3(player.total - field[0].total), hot, heat: player.heat, sick: player.sick });
   }
   const order = field.map(({ team, color, you, grid, total, compound, stops }) =>
     ({ team, color, you, grid, total, gap: round3(total - field[0].total), compound, stops }));

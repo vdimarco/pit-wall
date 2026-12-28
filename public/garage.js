@@ -95,6 +95,16 @@ export function removeStop(stints, i) {
   stints[Math.max(0, i - 1)].laps += gone.laps;
 }
 
+// This tab owns its current edits, but another tab may have tuned a different circuit.
+export function mergeGarage(current, stored) {
+  if (!current || !stored || current.day !== stored.day || current.team !== stored.team) return current;
+  const { plans, ...other } = stored;
+  const merged = { ...current.plans, ...plans };
+  if (Number.isInteger(other.round)) merged[other.round] = other;
+  delete merged[current.round];
+  return { ...current, plans: merged };
+}
+
 // Attempt numbers are unique within a circuit and event. Tabs can finish out of order.
 export function mergeHistory(current, stored) {
   if (stored?.team !== current.team || stored.day !== current.day || !Array.isArray(stored.runs)) return current;

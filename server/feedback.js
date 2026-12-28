@@ -114,6 +114,24 @@ export function driverFeedback(event, build, geo, weather, compound, result, loa
     text: SAY[i.id][i.way],
     size: driver.feel < 2 ? null : i.gain > 0.4 ? 'big' : i.gain > 0.15 ? 'medium' : 'small',
   }));
+  // A new team can have a lot of unused budget. If a single upgrade beats
+  // all the slider changes, tell the player which option to look at in Car.
+  const overheated = ideas.some(i => i.id === 'cooling' && i.way === 'up' && i.gain > .4);
+  if (event === 'quali' && !overheated && driver.feel >= 2 && build.cost < BUDGET && ideas[0]?.gain >= .15) {
+    let best = null;
+    for (const slot of SLOTS) for (const item of PARTS[slot].items) {
+      const extra = item.cost - build.parts[slot].cost;
+      if (extra <= 0 || extra + build.cost > BUDGET || slot === 'crew') continue;
+      const gain = base - value(lapOf({ ...build, parts: { ...build.parts, [slot]: item } }));
+      if (gain > (best?.gain ?? ideas[0].gain)) best = { gain, slot, item, extra };
+    }
+    if (best) {
+      const { gain, slot, item, extra } = best;
+      lines.unshift({ part: 'parts', suggest: { slot, id: item.id }, size: gain > .4 ? 'big' : 'medium',
+        text: `Try ${item.name} for ${extra} more credits. On that setup we could gain about ${gain.toFixed(1)} s.` });
+      lines.splice(driver.feel);
+    }
+  }
   // once the setup is close, the parts are what is left
   if (!ideas.length || ideas[0].gain < 0.15) {
     const better = betterCar(event, build, (b) => value(lapOf(b)));

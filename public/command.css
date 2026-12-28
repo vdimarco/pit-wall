@@ -170,3 +170,11 @@ dialog.command {
   .rc-title, .rc-pit-title { margin-bottom:2px; }
   .rc-pit-title { margin-top:3px; }
 }
+.rc-heat { min-width:5.5em; text-align:right; font-size:13px; }
+.rc-comparison { font-size:14px; color:#bdc7d8; margin-bottom:16px; }
+.rc-comparison b { display:block; margin-top:6px; }
+.rc-comparison span { display:block; font-size:13px; margin-top:2px; }
+@media (max-width:370px), (max-height:360px) {
+  .rc-heat { min-width:5em; font-size:12px; }
+  .rc-tyres > div:first-child { gap:5px; font-size:12px; }
+}

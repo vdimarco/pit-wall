@@ -9,6 +9,8 @@
     "start": "node server/server.js",
     "test": "node --test",
     "playtest": "node tools/playtest.js",
+    "playtest:command": "node tools/check-command.js",
+    "balance:command": "node tools/command-balance.js",
     "playtest:career": "node tools/check-career.js",
     "balance": "node tools/balance.js"
   }

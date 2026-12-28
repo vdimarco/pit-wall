@@ -61,12 +61,24 @@ function read(state) {
   return { team, local, save };
 }
 
+// Keep just the ordered scoring inputs. A JSON response can return keys in a
+// different order, and an identical Grand Prix plan can start from a new grid slot.
+function planKey(catalog, event, input, grid) {
+  return JSON.stringify([
+    Object.keys(catalog.parts).map(key => input.car?.[key]),
+    catalog.setup.map(s => input.setup?.[s.id]),
+    event === 'race'
+      ? [grid, input.attack, input.mode, input.onRain, input.onSafety, input.stints?.map(s => [s.compound, s.laps])]
+      : input.compound,
+  ]);
+}
+
 // Called after the server accepts the attempt, with the remaining run count from the response.
 // A board position represents the best run so far, which may differ from the latest attempt.
-export function recordResult({ state, input, result, place, previous }) {
+export function recordResult({ state, input, result, place, previous, repeat }) {
   const { event } = input;
   const { round } = state;
-  if (!Object.hasOwn(EVENTS, event) || input.round !== round.number || result.dnf ||
+  if (repeat || !Object.hasOwn(EVENTS, event) || input.round !== round.number || result.dnf ||
       !Number.isFinite(result.score) || result.score <= 0) return '';
   const { team, save } = read(state);
   if (team.day > round.day) return '';
@@ -78,7 +90,11 @@ export function recordResult({ state, input, result, place, previous }) {
   const race = team.races[round.number];
   if (!Array.isArray(race[event]?.attempts)) race[event] = { attempts: [] };
   const board = race[event];
-  if (board.attempts.includes(attempt)) return '';
+  const plan = planKey(state.catalog, event, input, result.grid);
+  if (!Array.isArray(board.plans)) board.plans = [];
+  if (board.attempts.includes(attempt) || board.plans.includes(plan)) return '';
+  if (previous?.input && planKey(state.catalog, event, previous.input, previous.result?.grid) === plan) return '';
+  board.plans.push(plan);
   board.attempts.push(attempt);
   if (team.day !== round.day) { team.day = round.day; team.days++; }
   team.finishes++;
@@ -103,7 +119,7 @@ export function recordResult({ state, input, result, place, previous }) {
   if (board.target && faster(event, result.score, board.target.score)) {
     team.rivals++;
     xp += 20;
-    bonuses.push('Rival beaten');
+    bonuses.push('Target beaten');
     delete board.target;
     board.caught = true;
   }
@@ -130,11 +146,13 @@ export function recordResult({ state, input, result, place, previous }) {
   return [`+${xp} XP`, `+${credits} cr`, ...bonuses].join(' · ');
 }
 
-export function careerAction(id, state) {
+export function careerAction(action, state) {
+  const [id, shown] = action.split('/');
   const { team, save } = read(state);
   if (team.day > state.round.day) return 'A new race day has started. Reload before spending credits.';
   if (Object.hasOwn(PROJECTS, id)) {
     const stage = team.projects[id] ?? 0;
+    if (shown != null && Number(shown) !== stage) return 'This project changed in another tab. Check the new price.';
     if (stage >= COST.length || level(team) < UNLOCK[stage]) return;
     if (team.credits < COST[stage]) return 'Earn more credits with a scored run.';
     team.projects[id] = stage + 1;
@@ -164,12 +182,14 @@ function development(team) {
   return Object.entries(PROJECTS).map(([id, { name, event }]) => {
     const stage = team.projects[id] ?? 0;
     const done = stage === COST.length;
-    const next = done ? stage : stage + 1;
-    const benefit = event ? `+${5 * next} XP per ${EVENTS[event]}` : `+${10 * next} cr on the first finish of each race`;
+    const bonus = event ? 5 : 10;
+    const current = stage ? `+${stage * bonus}` : '';
+    const value = done ? current : `${stage ? current + ' → ' : 'Unlock '}+${(stage + 1) * bonus}`;
+    const benefit = event ? `${value} XP per ${EVENTS[event]}` : `${value} cr on the first finish of each race`;
     const control = done ? '<b class="good">Max</b>' : level(team) < UNLOCK[stage]
-      ? `<span class="muted">Level ${UNLOCK[stage]}</span>` : offer(id, name, 'Develop', COST[stage], team);
+      ? `<span class="muted">Level ${UNLOCK[stage]}<br>${COST[stage]} cr</span>` : offer(`${id}/${stage}`, name, 'Develop', COST[stage], team);
     return `<div class="career-item"><div><b>${name}</b> <span class="muted">· Stage ${stage}</span>
-      <p>${done ? '' : 'Next · '}${benefit}</p></div>${control}</div>`;
+      <p>${benefit}</p></div>${control}</div>`;
   }).join('');
 }
 
@@ -181,11 +201,11 @@ function contracts(team, race) {
   }).join('');
 }
 
-function targets(race, round) {
-  const targets = Object.entries(EVENTS).filter(([event]) => race[event]?.target);
+function targets(race, { round, events }) {
+  const targets = Object.entries(EVENTS).filter(([event]) => race[event]?.target && events[event].left);
   if (!targets.length) return '';
   return `<section class="career-target"><h2>Rivals at ${esc(round.track.name)}</h2>
-    <p>Beat each mark for 20 XP before the day ends.</p>
+    <p>Beat each target for 20 XP. The marks stay fixed until midnight UTC.</p>
     ${targets.map(([event, name]) => {
       const target = race[event].target;
       return `<div class="career-item"><div><b>${esc(target.team)}</b><p>${name}</p></div>
@@ -213,8 +233,9 @@ function milestone(team) {
     [team.wins, 'Take P1 on a daily board.'],
   ];
   const next = goals.find(([done]) => !done);
-  return `<div class="career-goal"><strong>Milestones · ${goals.filter(([done]) => done).length}/${goals.length}</strong>
-    ${next ? next[1] : 'Every milestone reached.'}</div>`;
+  return `<details class="career-goal"><summary><strong>Milestones · ${goals.filter(([done]) => done).length}/${goals.length}</strong>
+    ${next ? next[1] : 'Every milestone reached.'}</summary>
+    <ul>${goals.map(([done, label]) => `<li class="${done ? 'good' : 'muted'}">${done ? '✓' : '○'} ${label}</li>`).join('')}</ul></details>`;
 }
 
 export function careerView(state) {
@@ -228,14 +249,14 @@ export function careerView(state) {
         <div><p>Prize credits</p><strong class="num">${team.credits} cr</strong></div></div>
       <div class="row"><b>Level ${level(team)}</b><span class="muted num">${team.xp} XP · ${100 - team.xp % 100} to next level</span></div>
       <progress max="100" value="${team.xp % 100}" aria-label="Team level progress"></progress>
-      <dl>${[['Finishes', team.finishes], ['P1s', team.wins], ['Rivals beaten', team.rivals], ['Days', team.days]]
+      <dl>${[['Paid runs', team.finishes], ['P1s', team.wins], ['Targets beaten', team.rivals], ['Days', team.days]]
         .map(([label, value]) => `<div><dt>${label}</dt><dd class="num">${value}</dd></div>`).join('')}</dl>
       ${milestone(team)}
       <p>${local ? 'Saved on this device.' : 'Storage unavailable. Progress lasts until reload.'} Career rewards leave the daily budget and scores unchanged.</p>
     </section>
-    <div>${targets(race, round)}
+    <div>${targets(race, state)}
       <h2>Development</h2>
-      <p>Finish a scored run for 10 XP and 20 credits. Improve your best for 5 extra XP. Take P1 for 30 extra credits once per event in each race.</p>
+      <p>Earn 10 XP and 20 credits per scored finish. Repeating the same plan pays nothing unless your grid slot changes. Improve your best for 5 extra XP. Take P1 for 30 extra credits once per event in each race.</p>
       ${development(team)}
     </div>
     <div><h2>Driver contracts</h2>

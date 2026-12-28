@@ -49,6 +49,13 @@ try {
   await select('compare').tap();
   await visible('.comparison .readout b');
   assert.equal(await page.locator('.comparison option').count(), 9);
+  await page.locator('.comparison .splits button').last().tap();
+  assert.equal(await page.locator('.comparison .splits button').last().getAttribute('aria-pressed'), 'true');
+  await page.getByRole('slider', { name: 'Lap distance' }).press('End');
+  const finishGap = await page.locator('.comparison .readout span b').first().textContent();
+  assert.equal(finishGap, await page.locator('.comparison .splits div b').textContent());
+  await page.locator('.comparison .braking').tap();
+  assert.match(await page.locator('.comparison .readout').textContent(), /Brake point\d+ m/);
   const cursor = page.locator('.comparison .cursor');
   const position = await cursor.getAttribute('transform');
   await page.locator('.comparison select').selectOption('2');
@@ -57,6 +64,17 @@ try {
   assert.doesNotMatch(await page.locator('.readout').textContent(), /NaN|undefined/);
   await page.keyboard.press('Escape');
   await fits();
+
+  // A part suggestion should locate the exact choice and leave the final decision to the player.
+  const advice = page.locator('.radio button[data-item]').first();
+  if (await advice.count()) {
+    const part = await advice.getAttribute('data-item');
+    await advice.tap();
+    await visible('.option.lit');
+    assert.equal(await page.locator('.option.lit').getAttribute('data-id'), part);
+    assert.equal(await page.locator('.option.lit').getAttribute('aria-pressed'), 'false');
+    await nav('track');
+  }
 
   // Repeating a plan costs a run only after explicit confirmation.
   await action();
@@ -86,6 +104,13 @@ try {
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await select('event', 'race').tap();
+  const wear = page.locator('.wear-line');
+  await page.locator('#attack').press('Home');
+  const gentle = await wear.textContent();
+  await page.locator('#attack').press('End');
+  assert.notEqual(await wear.textContent(), gentle);
+  await page.locator('#attack').press('ArrowLeft');
+  await page.locator('#attack').press('ArrowLeft');
   await select('plan', 'save').tap();
   await page.locator('#s-cooling').press('End');
   const risk = page.locator('#row-mode [data-risk]');

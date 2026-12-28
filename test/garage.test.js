@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PARTS, SETUP, TYRES } from '../server/data.js';
 import { checkStrategy } from '../server/sim.js';
-import { mergeHistory, openGarage, runInput, loadInput, sameRun, shiftLap, addStop, removeStop } from '../public/garage.js';
+import { mergeGarage, mergeHistory, openGarage, runInput, loadInput, sameRun, shiftLap, addStop, removeStop } from '../public/garage.js';
 
 const race = (number, rain = 0, day = 361) => ({
   round: { day, number, laps: 13, weather: { rain } },
@@ -88,4 +88,16 @@ test('run history merges tabs without duplicates and retains the latest practice
   assert.deepEqual(merged.practice, b.practice);
   assert.deepEqual(mergeHistory(a, { ...b, day: 360 }), a);
   assert.deepEqual(mergeHistory(a, { ...b, team: 'Other' }), a);
+});
+
+test('stale tabs keep their own draft without rolling back other circuits', () => {
+  const one = openGarage(race(361));
+  const two = openGarage(race(3611), one);
+  two.setup.gear = 11;
+  one.setup.gear = 3;
+  const merged = mergeGarage(one, two);
+  assert.equal(openGarage(race(3611), merged).setup.gear, 11);
+  assert.equal(openGarage(race(361), merged).setup.gear, 3);
+  assert.equal(mergeGarage(one, { ...two, day: 360 }), one);
+  assert.equal(mergeGarage(one, { ...two, team: 'Elsewhere' }), one);
 });

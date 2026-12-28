@@ -23,9 +23,28 @@ Reviewed the phone-first racing manager at `1ff1190`. The original 25 tests pass
 - The Team tab adds career rewards, rival targets, contracts, development, milestones and circuit records. These persist in the browser and leave competitive budgets and scoring unchanged. Season standings show yesterday’s points and the gap to the next team.
 - Two open tabs could overwrite each other’s run history. Accepted runs now merge by circuit, event and attempt number. A browser test also verifies that a second tab picks up the first tab’s upgrade and both rewards survive reload.
 
+## Gameplay audit of `dc82126`
+
+These comparisons use deterministic simulations and browser journeys. They measure specific choices, with no player-satisfaction score implied.
+
+| Scenario | Before | After |
+| --- | --- | --- |
+| Hold Push vs Normal for 60 Race Command sessions | Push was quicker in 55 | Push was quicker in 10. Running Normal, saving behind the safety car and pushing on green laps in the final three beat constant Normal in 53. |
+| Use Save under the safety car and Push elsewhere vs always Push | Faster in 2 of 21 | Faster in all 21. Save clears heat without losing the safety-car train. |
+| Medium to Hard halfway vs Hard without a stop in 22 consistently dry sessions | The stop never won | The stop won 7 times. Surface load, engine mode and corner count affect practice tyre life. |
+| Starter car gaining a grid place in three Hot Lap adjustments | 19 of 50 | 42 of 50. When the cooling situation allows it, experienced drivers suggest an affordable upgrade if it beats their best slider change. |
+| First split in the comparison map vs recorded timing | Up to 0.101 s drift | Matched in all 50 samples. Markers use both official sector boundaries and the official finish. |
+| Repeating identical Hot Laps ten times | Paid all ten times | One payout. The duplicate warning also checks for attempts from other tabs. |
+
+Run `npm run balance:command` to compare practice strategies on all circuits for days 361–366. Each starts with the same car, tyres suited to opening weather and P10 unless the benchmark specifies a change. The Hot Lap check used ten races on each of days 361–365. For each race, start on defaults, follow the first actionable setup recommendation by two clicks or select its single suggested upgrade, and repeat for three changes. Compare against that round’s nine AI qualifying times. The starter can still finish last. In a Chromium run at Altamira Ring, the suggested Aurora engine improved 1:10.612 to 1:09.697.
+
+In the GP planner, tyre estimates share the simulator’s green-flag wear formula. Comparing 300 scored Grand Prix outputs for three builds on days 361–370 before and after extracting the formula found no differences. Practice has different tyre loads, heat and events. Live gaps are estimates between lap crossings, with official rankings at each crossing.
+
+Additional browser checks covered a delayed server response, a late change to a queued stop, retrying a failed single lap, use of the safety car, previous-best telemetry, an upgrade shared across two tabs, duplicate payouts, and signed drivers. A separate test verified that stale offers could not spend the new price. Screens as narrow as 320 pixels were checked in Chromium.
+
 ## Verification
 
-- The original audit passed 40 Node tests. The expanded suite covers 56 tests. The HTTP smoke test exercised two temporary teams, leagues, board visibility and the run limit.
+- The original audit passed 40 Node tests. The expanded suite passed 69 tests. The HTTP smoke test exercised two temporary teams, leagues, board visibility and the run limit.
 - Both Chromium playtests passed using hardware WebGL and the SVG map. Each exercised all four modes, restoring a setup, duplicate warnings, race changes, rotation, board retry, a damaged local draft and reload.
 - In an independent phone-size playtest at Altamira Ring, following the radio and moving rear wing from 6 to 4 improved the lap by 0.505 s. Loading and undoing the previous setup consumed no run.
 - Captures covered widths from 320 to 1366 pixels. The 3D and map replays both finished at the recorded 1:10.612. Checks also covered reduced motion, loss of WebGL during a paused replay, repeated playback and all five circuit layouts.

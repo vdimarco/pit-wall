@@ -115,3 +115,39 @@ test('the practice endpoint uses the signed-in team and leaves daily runs and sc
   assert.equal((await send(token, { ...body, round: 360 })).status, 409);
   assert.equal((await send(token, { ...body, calls: [null] })).status, 400);
 });
+
+test('sustained Push builds heat, cooling recovers it, and a late sprint gains time', () => {
+  const round = roundInfo(3615); // dry Altamira Ring, no safety car
+  const drive = (calls, cooling = 6) => runCommand({ ...plan, compound: 'hard', calls, setup: { ...setup, cooling } }, round).history;
+  const pushed = drive(calls(11, 'push'));
+  const saving = drive([...calls(4, 'push'), { mode: 'save' }]);
+  const normal = drive([...calls(4, 'push'), { mode: 'normal' }]);
+  assert.ok(pushed[1].events.some(e => /Heat rising/.test(e)));
+  assert.ok(pushed[2].heat > 80 && pushed[2].hot);
+  assert.ok(drive(calls(3, 'push'), 11)[2].heat < 60);
+  assert.ok(saving[4].heat < 80 && saving[4].heat < normal[4].heat);
+  assert.ok(saving[4].wear < pushed[4].wear);
+  const sprint = drive([...calls(8), ...calls(3, 'push')]);
+  assert.ok(sprint.at(-1).total < drive(calls(11)).at(-1).total);
+  assert.ok(sprint.at(-1).total < pushed.at(-1).total);
+});
+
+test('the safety car lets a team cool the engine without losing time on track', () => {
+  const push = practice(calls(4, 'push')).history;
+  const save = practice([{ mode: 'push' }, ...calls(3, 'save')]).history;
+  assert.ok(save.at(-1).neutral);
+  assert.equal(save.at(-1).total, push.at(-1).total);
+  assert.ok(save.at(-1).heat < push.at(-1).heat);
+});
+
+test('a dry one-stop beats non-stop Hards on twisty streets but loses on a low-wear track', () => {
+  for (const [number, stopQuicker] of [[3637, true], [3615, false]]) {
+    const round = roundInfo(number);
+    const { laps } = runCommand(plan, round);
+    const moves = calls(laps);
+    const long = runCommand({ ...plan, compound: 'hard', calls: moves }, round);
+    moves[Math.floor(laps / 2)].pit = 'hard';
+    const stop = runCommand({ ...plan, compound: 'medium', calls: moves }, round);
+    assert.equal(stop.history.at(-1).total < long.history.at(-1).total, stopQuicker);
+  }
+});

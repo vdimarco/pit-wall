@@ -20,13 +20,14 @@ try {
   context.on('request', req => { if (req.url() === base + '/api/run') submissions.push(req.postDataJSON()); });
   const nav = (page, id) => page.locator(`nav [data-id="${id}"]`).tap();
   const credits = async page => parseInt(await page.locator('.career-heading strong').innerText(), 10);
-  const finish = async page => {
-    await page.locator('footer .primary').tap();
+  const finish = async (page, keyboard = false) => {
+    const activate = button => keyboard ? button.press('Enter') : button.tap();
+    await activate(page.locator('footer .primary'));
     const reward = page.locator('.reward');
     await reward.waitFor();
     assert.equal(await page.locator('[data-pause]').count(), 0);
     const [, xp, purse] = (await reward.innerText()).match(/\+(\d+) XP · \+(\d+) cr/);
-    await reward.tap();
+    await activate(reward);
     return { xp: Number(xp), purse: Number(purse) };
   };
 
@@ -38,15 +39,20 @@ try {
   const second = await context.newPage();
   await second.goto(base);
   await second.locator('.brief').waitFor();
-  await nav(second, 'setup');
-  await second.locator('#s-gear').press('ArrowRight');
 
   const a = await finish(first);
   assert.equal(await credits(first), a.purse);
   await first.getByRole('button', { name: 'Develop Front wing for 20 credits' }).tap();
   assert.equal(await credits(first), a.purse - 20);
 
-  // The second tab still has the earlier draft. Its next finish should use the new upgrade.
+  // Only the first tab submitted this setup. The older tab must warn before spending a run.
+  await second.locator('footer .primary').tap();
+  await second.getByRole('button', { name: 'Adjust setup' }).waitFor();
+  assert.match(await second.locator('dialog').innerText(), /11 remaining runs/);
+  assert.equal(submissions.length, 1);
+  await second.getByRole('button', { name: 'Adjust setup' }).tap();
+  await second.locator('#s-gear').press('ArrowRight');
+  // The changed plan earns a fresh reward including the shared upgrade.
   const b = await finish(second);
   assert.ok(b.xp >= 15);
   const balance = a.purse - 20 + b.purse;
@@ -67,9 +73,42 @@ try {
   assert.match(await first.locator('.career-item').filter({ hasText: 'Front wing' }).innerText(), /Stage 1/);
   assert.match(await first.locator('.career-overview').innerText(), new RegExp((a.xp + b.xp) + ' XP'));
   assert.equal(await first.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-  assert.equal(submissions.length, 2);
+  await first.locator('.career-goal summary').tap();
+  assert.equal(await first.locator('.career-goal li').count(), 7);
+
+  // Running an unchanged setup still consumes the attempt. The same car cannot fund upgrades twice.
+  await nav(first, 'track');
+  await first.locator('footer .primary').tap();
+  await first.getByRole('button', { name: 'Run anyway' }).tap();
+  await first.locator('.runs b').filter({ hasText: /^9$/ }).waitFor();
+  await first.locator('footer .primary:enabled').waitFor();
+  await nav(first, 'team');
+  assert.equal(await credits(first), balance);
+  let expected = balance;
+  for (const cooling of [1, 2, 3, 4, 5, 7, 8]) {
+    await first.locator('nav [data-id="setup"]').press('Enter');
+    const slider = first.locator('#s-cooling');
+    if (cooling === 1) await slider.press('Home');
+    else {
+      await slider.press('ArrowRight');
+      if (cooling === 7) await slider.press('ArrowRight'); // skip the starter value
+    }
+    assert.equal(Number(await slider.inputValue()), cooling);
+    expected += (await finish(first, true)).purse;
+  }
+  assert.equal(submissions.length, 10);
+  assert.equal(await first.locator('.career dd').first().innerText(), '9');
+  await first.getByRole('button', { name: 'Develop Front wing for 80 credits' }).tap();
+  await first.getByRole('button', { name: 'Sign E. Lindqvist for 50 credits' }).tap();
+  assert.equal(await credits(first), expected - 130);
+  await second.reload();
+  await second.locator('.lap').waitFor();
+  await nav(second, 'team');
+  assert.equal(await credits(second), expected - 130);
+  assert.match(await second.locator('.career-item').filter({ hasText: 'Front wing' }).innerText(), /Stage 2/);
+  assert.match(await second.locator('.career-item').filter({ hasText: 'E. Lindqvist' }).innerText(), /Signed/);
   assert.deepEqual(errors, []);
-  console.log('Career passed · two tabs, two recorded runs, shared upgrade, XP and credits after reload');
+  console.log('Career passed · two tabs, ten runs, repeat prevention, shared upgrades and contract after reload');
 } finally {
   server.kill();
   await browser?.close();
