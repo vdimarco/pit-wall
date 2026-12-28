@@ -111,9 +111,11 @@ try {
   // Play the actual five circuits. Only a first finish counts, even after a
   // restart. Single steps let us use the real race order on any weather draw.
   const rc = action => second.locator('[data-rc="' + action + '"]');
+  let total = 0;
   const command = async round => {
     const response = second.waitForResponse(r => r.url() === base + '/api/command' && !r.request().postDataJSON().calls.length);
-    if (round) await second.locator('[data-act="command"]').filter({ hasText: 'Season 1 · R' + round + '/5' }).tap();
+    if (round === 1 || round === 2) await second.locator('.cup [data-act="championship"]').tap();
+    else if (round) await second.locator('[data-act="command"]').filter({ hasText: 'Season 1 · R' + round + '/5' }).tap();
     else await rc('again').tap();
     const grid = await response;
     const { development } = grid.request().postDataJSON();
@@ -138,10 +140,13 @@ try {
     const receipt = await second.locator('.rc-prize').innerText();
     const [, points, purse] = receipt.match(/\+(\d+) pts? · \+(\d+) cr/);
     assert.ok(Number(points) > 0);
+    total += Number(points);
+    assert.equal(await second.locator('.rc-standing span').textContent(), total + (total === 1 ? ' pt' : ' pts'));
+    assert.equal(await rc('next').textContent(), round === 5 ? 'New season' : 'Next circuit');
     expected += Number(purse);
   };
   expected -= 130;
-  await second.locator('.cup [data-act=grandprix]').tap();
+  assert.equal(await second.locator('.cup [data-act="championship"]').getAttribute('data-id'), null);
   await command(1);
   await command(0);
   await rc('team').tap();
@@ -150,8 +155,7 @@ try {
   assert.equal(await second.locator('.cup-results table:first-of-type tbody tr').count(), 10);
   assert.equal(await second.locator('.cup-results .cup-you').count(), 1);
   assert.ok(await second.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-  await second.locator('.cup [data-act=race]').tap();
-  await second.locator('.cup [data-act=grandprix]').tap();
+  assert.equal(await second.locator('.cup [data-act="championship"]').getAttribute('data-id'), '1');
   for (let round = 2; round <= 5; round++) {
     await command(round);
     await rc(round === 5 ? 'team' : 'next').tap();
@@ -162,7 +166,7 @@ try {
   await nav(first, 'team');
   assert.equal(await credits(first), expected);
   assert.match(await first.locator('.series-history').innerText(), /1 season complete/);
-  assert.match(await first.locator('.cup-next').innerText(), /Season 2 · Round 1/);
+  assert.match(await first.locator('.cup-next').textContent(), /Season 2 · Round 1/);
   await first.locator('.cup-results summary').tap();
   assert.equal(await first.locator('.cup-results table:last-of-type tbody tr').count(), 5);
   for (const [width, height] of [[320, 568], [1024, 768]]) {

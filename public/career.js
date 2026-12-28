@@ -375,7 +375,6 @@ export function recordCommand({ state, input, race, entry }) {
   }
   const headline = titleBattle(table);
   const detail = [
-    `Season ${season} · P${position} (${total} ${total === 1 ? 'pt' : 'pts'})`,
     beat ? `Beat ${live.rival} +${RIVAL_BONUS} cr` : `${live.rival} finished ahead`,
     final ? `P${position} prize +${prize} cr` : null,
   ].filter(Boolean).join(' · ');
@@ -392,33 +391,44 @@ function offer(id, name, action, cost, team) {
     ${action} <b class="num">${cost} cr</b></button>`;
 }
 
+// Small workshop drawings stay legible at 28 px.
+const drawings = {
+  wing: 'M2 10h4l3 3h14l3-3h4v12h-4l-3-2H9l-3 2H2zM6 10v12m20-12v12M10 16.5h12M13 13l1-7h4l1 7',
+  turbo: 'M28 18h-4a9 9 0 1 1-9-10h13v6h-9M16 3a14 14 0 1 0 14 14M15 12v10m-5-5h10m-9-4 8 8m-8 0 8-8',
+  crew: 'M3 28V10l13-6 13 6v18M1 28h30M8 28V13h16v15M9 17h14M9 21h14M14 25h4',
+  factory: 'M3 28V15l9-5v6l8-5v5l9-5v17H3ZM5 13V5h4v6M8 22h2m5 0h2m5 0h2',
+};
 function development(team) {
-  return Object.entries(PROJECTS).map(([id, { name, event, effect }]) => {
+  return Object.entries(PROJECTS).map(([id, { name, effect }]) => {
     const stage = team.projects[id] ?? 0;
     const done = stage === COST.length;
-    const benefit = event ? `+${(stage || 1) * 5} XP per ${EVENTS[event]}`
-      : `+${(stage || 1) * 10} cr on the first scored finish of each race`;
     const control = done ? '<b class="good">Max</b>' : level(team) < UNLOCK[stage]
-      ? `<span class="muted">Level ${UNLOCK[stage]}<br>${COST[stage]} cr</span>` : offer(`${id}/${stage}`, name, 'Develop', COST[stage], team);
-    return `<div class="career-item"><div><b>${name}</b> <span class="muted">· Stage ${stage}</span>
-      <p><strong class="${stage ? 'good' : ''}">${stage ? '' : 'Unlock '}${effect(stage || 1)}</strong>
-      <br>${benefit}</p>
-      ${!stage || done ? '' : `<p>Next · ${effect(stage + 1)} · +${(stage + 1) * (event ? 5 : 10)} ${event ? 'XP' : 'cr'}</p>`}</div>${control}</div>`;
+      ? `<span class="career-lock">Level ${UNLOCK[stage]}<br>${COST[stage]} cr</span>` : offer(`${id}/${stage}`, name, 'Develop', COST[stage], team);
+    return `<div class="career-item"><svg class="career-part" viewBox="0 0 32 32" aria-hidden="true"><path d="${drawings[id]}"/></svg>
+      <div><b>${name}</b> <span class="career-stage">Stage ${stage}</span>
+      ${stage ? `<p class="career-on">${effect(stage)}</p>` : ''}
+      ${done ? '' : `<p>Next · ${effect(stage + 1)}</p>`}</div>${control}</div>`;
   }).join('');
 }
 
 function contracts(team, race, active) {
-  return Object.entries(DRIVERS).map(([id, { name, line, color, bonus, personality }]) => {
-    const record = team.series.drivers[id];
+  const rows = Object.entries(DRIVERS).map(([id, { name, color, bonus, personality }]) => {
     const selected = active === id;
-    const control = team.contracts.includes(id) ? `<b class="good">${race[id] ? 'Met' : 'Signed'}</b>`
-      : offer(id, name, 'Sign', SIGNING, team);
-    return `<div class="career-item"><div><b>${helmet(color)}${name}</b>${selected ? ' <span class="good">· In car</span>' : ''}
-      <p><b>${personality}</b> · ${bonus}</p><p>“${line}”</p>
-      ${record?.starts ? `<p>${esc(record.starts)} ${record.starts === 1 ? 'start' : 'starts'} · ${esc(record.wins)} ${record.wins === 1 ? 'win' : 'wins'}</p>` : ''}</div>
-      <div class="contract-action">${control}${team.contracts.includes(id) && !selected ?
-        `<button data-act="fix" data-id="parts" data-slot="driver" data-item="${id}" aria-label="Find ${name} in Car">Find</button>` : ''}</div></div>`;
-  }).join('');
+    const signed = team.contracts.includes(id);
+    const control = !signed ? offer(id, name, 'Sign', SIGNING, team) : !selected ?
+      `<button data-act="fix" data-id="parts" data-slot="driver" data-item="${id}" aria-label="Find ${name} in Car">Find in Car</button>` : '';
+    return `<div class="career-item">${helmet(color)}
+      <div><b>${name}</b> ${selected ? '<span class="career-stage">In car</span>' : ''}
+        <p${signed && selected ? ' class="career-on"' : ''}>${bonus}</p>
+        <small>${personality}${signed ? ` · <b class="good">Signed${race[id] ? ' · Goal met' : ''}</b>` : ''}</small>
+      </div>${control}</div>`;
+  });
+  return rows.join('') + `<details><summary>Driver goals <span>+30 XP</span></summary>
+    <p>Meet a signed driver’s goal once per daily race.</p>
+    ${Object.entries(DRIVERS).map(([id, { name, line }]) => {
+      const record = team.series.drivers[id];
+      return `<p><b>${name}</b>${record?.starts ? ` · ${esc(record.starts)} ${record.starts === 1 ? 'start' : 'starts'} · ${esc(record.wins)} ${record.wins === 1 ? 'win' : 'wins'}` : ''}<br>“${line}”</p>`;
+    }).join('')}</details>`;
 }
 
 function targets(race, { round, events }) {
@@ -478,6 +488,44 @@ function classification(table, rounds, rivalId) {
   </details>`;
 }
 
+// The livery here always follows the player's team colour.
+export function profileCar(className = 'cup-car') {
+  return `<svg class="${esc(className)}" viewBox="0 0 430 100" aria-hidden="true">
+    <defs>
+      <linearGradient id="hq-paint" x2="0" y2="1">
+        <stop stop-color="#fff"/><stop offset=".08" stop-color="var(--livery)"/><stop offset=".55" stop-color="var(--livery)"/><stop offset="1" stop-color="#090e16"/>
+      </linearGradient>
+      <linearGradient id="hq-rim" x2=".25" y2="1"><stop stop-color="#6e7683"/><stop offset=".52" stop-color="#11131c"/><stop offset="1" stop-color="#363d49"/></linearGradient>
+      <radialGradient id="hq-rubber"><stop offset=".7" stop-color="#181a22"/><stop offset=".91" stop-color="#060709"/><stop offset="1" stop-color="#282c36"/></radialGradient>
+      <g id="hq-wheel">
+        <circle r="31" fill="url(#hq-rubber)" stroke="#060708" stroke-width="2"/>
+        <circle r="26" fill="none" stroke="#f5d64b" stroke-width="1.8" stroke-dasharray="40 7 5 8 20 2"/>
+        <circle r="20" fill="url(#hq-rim)" stroke="#8e94a2"/><circle r="15.5" fill="#11151a" stroke="#343e4d" stroke-width="3" stroke-dasharray="2 5"/>
+        <circle r="9" fill="url(#hq-rim)"/><circle r="4" fill="#050607" stroke="#bbc1cc"/>
+        <path d="M-23-19Q-1-39 22-20" fill="none" stroke="#fff" opacity=".35"/>
+      </g>
+    </defs>
+    <ellipse cx="215" cy="93" rx="209" ry="5" fill="#000" opacity=".6"/>
+    <path d="M32 53L22 15H5L2 10H42L58 54M85 83L26 76L19 63H74M260 65L342 57L278 78M98 83H278L270 88H102Z" fill="#090b10" stroke="#444b58" stroke-width="1.5"/>
+    <path d="M10 12H45L47 28L33 36H20ZM169 38Q177 3 208 3H227L218 18L202 25V36Z" fill="url(#hq-paint)"/>
+    <path d="M55 52L88 44L190 7L209 12L200 36L171 48L113 56Z" fill="url(#hq-paint)"/>
+    <path d="M105 40L174 14L132 42ZM32 19H17L20 25H35Z" fill="#f6f7fc"/>
+    <path d="M221 38Q221 19 234 19Q248 19 249 37" fill="#f4f6ff"/>
+    <path d="M232 25L249 24L250 31L232 32Z" fill="#071421"/>
+    <path d="M206 41L219 18H252L259 41" fill="none" stroke="#090f17" stroke-width="6"/>
+    <path d="M212 29L220 16H252L256 25" fill="none" stroke="#e7edff" stroke-width="1.4"/>
+    <path d="M64 65Q127 36 155 33H275L388 71V79L314 67L286 80H100Z" fill="url(#hq-paint)" stroke="#dee9ff" stroke-width=".6"/>
+    <path d="M81 74L193 49H248L270 75L294 81H88Z" fill="#0b101b"/>
+    <path d="M103 70L171 43Q191 38 215 39H242L227 58L180 61L150 72H103Z" fill="url(#hq-paint)"/>
+    <path d="M123 74L182 46H195L140 74ZM145 74L200 46H206L159 74Z" fill="#fff"/>
+    <path d="M231 44L246 42L238 53H226ZM239 57L272 77H208Z" fill="#03040a"/>
+    <path d="M266 41L330 58L294 54L280 69ZM351 77L412 82L422 89H364Z" fill="#d6e4f4"/>
+    <path d="M91 80H292L281 85H100ZM366 90L373 73L387 69L393 80L424 83V91Z" fill="#101721" stroke="#52616e"/>
+    <path d="M132 80H219L208 82H115ZM376 75L387 73L395 82L419 84L420 87H373Z" fill="var(--livery)"/>
+    <use href="#hq-wheel" x="73" y="61"/><use href="#hq-wheel" x="337" y="61"/>
+  </svg>`;
+}
+
 function championship(team, state, draft) {
   const { series } = team;
   const { rounds } = series;
@@ -485,44 +533,40 @@ function championship(team, state, draft) {
   const entry = entryFor(team, state, draft);
   const table = standings(rounds);
   const me = table.findIndex(r => r.id === 'player');
-  const last = rounds.at(-1);
   const complete = rounds.length === ROUNDS;
   const number = complete ? series.seasons : entry.season;
   const next = round.schedule?.[entry.nextRace];
+  const track = entry.eligible ? round.track.name : next?.name;
+  const weather = entry.eligible ? round.weather : next?.weather;
   const rival = table.find(r => r.id === entry.rivalId);
-  const gap = rival && Math.abs(rival.points - table[me].points);
-  const challenge = rival ? [rival.style, gap ? `${gap} ${gap === 1 ? 'pt' : 'pts'} ${me === 0 ? 'behind' : 'ahead'}` : 'level on points'].filter(Boolean).join(' · ') : '';
-  const battle = titleBattle(table);
-  const heading = complete ? me === 0 ? 'Champions' : 'Final standings'
-    : entry.round === ROUNDS ? 'Season finale' : 'Team championship';
-  const race = entry.eligible ? round.track.name : next?.name;
-  const button = entry.eligible ? '<button data-act="grandprix">Open Grand Prix →</button>'
-    : next ? `<button data-act="race" data-id="${entry.nextRace}">Switch to race ${entry.nextRace + 1} →</button>` : '';
+  const race = track ? `<div class="cup-next">
+      <span class="career-label">Season ${entry.season} · Round ${entry.round} / ${ROUNDS}</span>
+      <h2>${esc(track)}</h2>
+      ${weather ? `<p>${['Dry', 'Damp', 'Wet'][weather.rain]} · ${esc(weather.temp)} °C${entry.eligible && round.gp.grid ? ` · Grid P${round.gp.grid}` : ''}</p>` : ''}
+      ${profileCar()}
+      <button data-act="championship"${entry.eligible ? '' : ` data-id="${entry.nextRace}"`}>Race command <small>Uses no runs</small>
+        <svg viewBox="0 0 26 16" aria-hidden="true"><path d="M1 8H23M16 1L23 8L16 15"/></svg></button>
+    </div>` : '<p class="cup-closed">More races at midnight UTC. Your season carries over.</p>';
+  const rank = me < 0 ? '' : `<b class="cup-rank">P${me + 1} <span>${table[me].points} ${table[me].points === 1 ? 'pt' : 'pts'}</span></b>`;
   return `<section class="cup">
+    ${race}
     <div class="cup-heading">
-      <div><span>Race command · Season ${number}</span><h2>${heading}</h2></div>
-      ${me >= 0 ? `<div class="cup-rank num"><strong>P${me + 1}</strong> ${table[me].points} pts</div>` : ''}
+      <h3>${complete ? me === 0 ? 'Champions' : 'Final standings' : 'Championship'} <small>S${number}</small></h3>
+      ${rank}
     </div>
     <ol class="cup-progress" aria-label="Season progress">${Array.from({ length: ROUNDS }, (_, i) => {
       const result = rounds[i];
       return `<li class="${result ? result.place <= 3 ? 'podium-place' : 'done' : rounds.length === i ? 'next' : ''}">
-        <span>R${i + 1}</span> <b>${result ? 'P' + esc(result.place) : rounds.length === i ? 'Next' : '–'}</b></li>`;
+        R${i + 1} <b>${result ? 'P' + esc(result.place) : rounds.length === i ? 'Next' : '–'}</b></li>`;
     }).join('')}</ol>
-    <strong class="cup-battle">${esc(battle)}</strong>
-    ${last ? `<p>${esc(last.track)} · P${esc(last.place)} · +${esc(POINTS[last.place - 1])} ${last.place === POINTS.length ? 'pt' : 'pts'} · +${esc(last.credits)} cr</p>` : ''}
-    ${!complete ? `<p class="cup-chase">Beat <b>${esc(entry.rival)}</b> for +${RIVAL_BONUS} cr.${challenge ? `<br>${esc(challenge)}` : ''}</p>` : ''}
-    <div class="cup-next">
-      ${!entry.eligible ? `<p>${esc(entry.stakes)}</p>` : ''}
-      ${race ? `<b>${complete ? `Season ${entry.season} · ` : ''}Round ${entry.round} · ${esc(race)}</b>
-        <p>Choose Race command in Grand Prix. Your first finish counts. No daily runs spent.</p>${button}`
-        : '<p>More races at midnight UTC. Your championship carries over.</p>'}
-    </div>
+    <strong class="cup-battle">${rounds.length ? esc(titleBattle(table)) : 'Five circuits. First finish counts.'}</strong>
+    ${track ? `<p class="cup-chase">${complete ? 'Next race · ' : ''}Beat <b>${esc(entry.rival)}</b>${!complete && rival?.style ? ` (${esc(rival.style)})` : ''} for <b class="slow">+${RIVAL_BONUS} cr</b></p>` : ''}
     ${classification(table, rounds, complete ? null : entry.rivalId)}
-    <details class="cup-rules"><summary>Points and prize money</summary>
-      <p>One finish at each of five circuits, in any order. Each daily race can count once. A fresh race opens the next season after the finale.</p>
-      <p>Points from P1 to P10 · ${POINTS.join(' / ')}. Ties go to the most wins, then the most second places and so on. If still level, the last race decides.</p>
-      <p>Every round pays 20 cr plus one credit per point. Beat your rival for ${RIVAL_BONUS} more. Earn 20 XP per round and 10 more for a podium.</p>
-      <p>Season prizes · ${titlePrize(1)} cr and 25 XP for the champion, ${titlePrize(2)} cr for P2 or P3, ${titlePrize(4)} cr for every other team.</p>
+    <details class="cup-rules"><summary>Points and prizes</summary>
+      <p>Race command uses no daily runs. Race five different circuits in any order. Each daily race can count once.</p>
+      <p>P1 to P10 · ${POINTS.join(' / ')}. Ties go to the most wins, then most second places and so on. If still level, the last race decides.</p>
+      <p>Earn 20 cr plus a credit per point, and ${RIVAL_BONUS} more for beating your rival. Get 20 XP per round and 10 extra for a podium.</p>
+      <p>Champion · ${titlePrize(1)} cr and 25 XP. P2 and P3 · ${titlePrize(2)} cr. All other teams · ${titlePrize(4)} cr.</p>
     </details></section>`;
 }
 
@@ -550,13 +594,15 @@ export function careerView(state, draft) {
   const { player, round } = state;
   const race = team.races[round.number] ?? {};
   const color = teamColor(player.color);
-  return `<div class="career">
+  return `<div class="career" style="--livery:${color}">
     <section class="career-overview">
-      <div class="career-heading"><div><p>Team career${team.series.titles ? ` · <b class="slow">${team.series.titles} ${team.series.titles === 1 ? 'title' : 'titles'}</b>` : ''}</p><h1 style="border-color:${color}">${esc(player.team)}</h1></div>
-        <div><p>Prize credits</p><strong class="num">${team.credits} cr</strong></div></div>
+      <div class="career-heading"><div>
+        <span class="career-label">Team HQ${team.series.titles ? ` · <b class="slow">${team.series.titles} ${team.series.titles === 1 ? 'title' : 'titles'}</b>` : ''}</span>
+        <h1>${esc(player.team)}</h1></div>
+        <div><span class="career-label">Credits</span><strong class="num">${team.credits} cr</strong></div></div>
       <div class="row"><b>Level ${level(team)}</b><span class="muted num">${team.xp} XP · ${100 - team.xp % 100} to next level</span></div>
       <progress max="100" value="${team.xp % 100}" aria-label="Team level progress"></progress>
-      <p>${local ? 'Saved on this device.' : 'Storage unavailable. Progress lasts until reload.'} Daily scores and budgets stay unchanged.</p>
+      ${local ? '' : '<p class="career-warning">Storage unavailable. Progress lasts until reload.</p>'}
     </section>
     <div class="career-season">
       ${round.gp ? championship(team, state, draft) : ''}
@@ -564,13 +610,15 @@ export function careerView(state, draft) {
     </div>
     <div class="career-team">
       <h2>Development</h2>
-      <p>Race command gains apply automatically. Daily runs earn the extra XP and credits listed below.</p>
-      <details><summary>Daily run rewards</summary>
-        <p>Earn 10 XP and 20 credits per scored finish. Repeating the same plan pays nothing unless your grid slot changes. Improve your best for 5 extra XP. Take P1 for 30 extra credits once per event in each race.</p>
-      </details>
+      <p>Performance gains apply only in Race command.</p>
       ${development(team)}
+      <details><summary>Daily run rewards</summary>
+        <p>Each scored finish pays 10 XP and 20 cr. Repeat plans only pay if your grid slot changes. Improve your best for 5 XP. Take P1 for 30 cr once per event per race.</p>
+        <p>Each stage adds 5 XP for its event. Front wing · Hot Lap. Turbocharger · Speed Trap. Pit garage · Grand Prix.</p>
+        <p>Each factory stage adds 10 cr to the first scored finish of each daily race.</p>
+      </details>
       <h2>Driver contracts</h2>
-      <p>Sign once, then select the driver in Car to activate their Race command bonus. Meet their daily goal for 30 XP once per race.</p>
+      <p>Sign once. Select in Car to activate the bonus.</p>
       ${contracts(team, race, draft?.car?.driver)}
     </div>
     <div class="career-records">
@@ -581,6 +629,7 @@ export function careerView(state, draft) {
       ${milestone(team)}
       ${records(team)}
       <p>P1s count when set, even if another team takes the lead later.</p>
+      ${local ? '<p class="career-save">Career saved on this device</p>' : ''}
     </div>
   </div>`;
 }

@@ -1,6 +1,7 @@
 /* A pit wall timing screen: hairlines, condensed figures, orange only for what you press. */
-:root { --screens: 8; --bg:#0a0c10; --raise:#12161d; --line:#262c37; --text:#f3f5f8; --muted:#9ba5b6; --accent:#ff5a36; --mine:#2a1610; --good:#3fdc86; --slow:#ffd23f; --bad:#ff6b79; --best:#c58bff;
-  --figures: "Avenir Next Condensed", "Roboto Condensed", "sans-serif-condensed", "Arial Narrow", system-ui, sans-serif;
+:root { --screens: 9; --bg:#0a0c10; --raise:#12161d; --line:#262c37; --text:#f3f5f8; --muted:#9ba5b6; --accent:#ff5a36; --mine:#2a1610; --good:#3fdc86; --slow:#ffd23f; --bad:#ff6b79; --best:#c58bff;
+  --display: "Barlow Condensed", sans-serif;
+  --figures: "Barlow Semi Condensed", "Avenir Next Condensed", "Roboto Condensed", "sans-serif-condensed", "Arial Narrow", system-ui, sans-serif;
   --top: env(safe-area-inset-top, 0px); --foot: calc(107px + env(safe-area-inset-bottom, 0px)); --head: calc(121px + var(--top)); }
 * { box-sizing: border-box; margin: 0; }
 body { background: var(--bg); color: var(--text); font: 16px/1.4 system-ui, -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; }
@@ -33,7 +34,7 @@ svg { display: block; width: 100%; }
 .strip, .events, footer { position: fixed; left: 50%; width: 100%; max-width: 520px; transform: translateX(-50%); background: var(--bg); z-index: 6; }
 .strip { top: 0; padding-top: var(--top); height: calc(77px + var(--top)); border-bottom: 1px solid var(--line); }
 .where { display: flex; align-items: center; justify-content: space-between; gap: 10px; height: 29px; padding: 0 12px; font-size: 13px; color: var(--muted); white-space: nowrap; }
-.where > span:first-child { overflow: hidden; text-overflow: ellipsis; } .where b, .sky { color: var(--text); }
+.where > span:first-of-type { overflow: hidden; text-overflow: ellipsis; } .where b, .sky { color: var(--text); }
 .stats { display: flex; border-top: 1px solid var(--line); height: 47px; }
 .stats > div { flex: 1.05 1 0; min-width: 0; padding: 5px 2px 0 9px; border-right: 1px solid var(--line); } .stats > div:last-child { border: 0; }
 .stats > .mine { flex-grow: 1.3; } .stats > .to { flex-grow: 1.25; } .stats > .runs { flex-grow: .6; } .stats > .practice { flex-grow: 3.6; }
@@ -129,7 +130,7 @@ table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 14px
   footer { top: 0; bottom: auto; height: calc(48px + var(--top)); padding: var(--top) var(--r) 0 var(--l); border: 0; display: flex; align-items: center; justify-content: space-between; } footer nav { order: -1; width: 33%; } nav button { font-size: 14px; } footer button.primary { width: 19%; min-height: 40px; height: 40px; padding: 0 4px; font-size: 17px; }
   .events { top: var(--top); height: 48px; border: 0; z-index: 7; width: 43%; max-width: 516px; left: calc(50% - min(50vw, 600px) + min(100vw, 1200px) * .57); } .events button { min-height: 48px; font-size: 13.5px; }
   .strip { top: calc(48px + var(--top)); height: 33px; padding: 0 var(--r) 0 var(--l); border-top: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 14px; }
-  .where { padding: 0; order: 2; height: auto; } .where > span:first-child { display: none; }
+  .where { padding: 0; order: 2; height: auto; }
   .stats { flex: 1; border: 0; height: auto; justify-content: space-between; gap: 14px; } .stats > div, .stats > .mine, .stats > .to, .stats > .runs { flex: 0 1 auto; border: 0; padding: 0; display: flex; align-items: baseline; gap: 6px; } .stats span { font-size: 13px; } .stats b, .stats .pos b { font-size: 16px; line-height: 20px; }
   #toast { bottom: 10px; }
   #app[data-view=track]:has(.strip) { padding-bottom: 0; }
@@ -324,21 +325,12 @@ dialog > .row { position:sticky; top:-16px; z-index:1; margin:-16px -16px 0; pad
 .risk { color:var(--muted); margin:6px 0 0; }
 .risk b:not([class=good],[class=slow]) { color:var(--text); }
 .main > .risk { margin:10px 14px; }
-.practice-entry { margin:12px 14px 0; }
-.practice-entry button { width:100%; background:var(--raise); border-color:#914028; display:flex; align-items:center; gap:8px; text-align:left; margin-bottom:10px; }
-.practice-entry button b, .practice-entry small { display:block; }
-.practice-entry small { font-size:13px; color:var(--muted); }
-.practice-entry .risk { margin:0; }
-.practice-entry strong { font-size:13px; color:var(--accent); margin-left:auto; }
-.practice-entry .arrow { color:var(--accent); flex:none; }
 .reward b { color:var(--good); }
 @media (orientation: landscape) and (min-width:560px) and (max-width:940px) {
   footer nav { width:34%; }
   footer nav button { font-size:clamp(11px,1.6vw,14px); }
 }
 
-.gp-risk { display:flex; flex-wrap:wrap; align-items:baseline; column-gap:10px; }
-.gp-risk > span { font-weight:600; color:var(--muted); font-size:13px; }
 .season-recap { margin:14px; }
 .season-recap p { color:var(--muted); overflow-wrap:anywhere; }
 .podium { padding:0; margin:18px 0; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); align-items:end; gap:5px; }

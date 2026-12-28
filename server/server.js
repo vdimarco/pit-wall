@@ -29,6 +29,11 @@ const FILES = {
   '/audio/v10.wav': ['audio/v10.wav', 'audio/wav'],
   '/sound.js': ['sound.js', 'text/javascript'],
   '/style.css': ['style.css', 'text/css'],
+  '/ui.css': ['ui.css', 'text/css'],
+  '/fonts/OFL.txt': ['fonts/OFL.txt', 'text/plain'],
+  '/fonts/barlow-condensed-latin-800-italic.woff2': ['fonts/barlow-condensed-latin-800-italic.woff2', 'font/woff2'],
+  '/fonts/barlow-semi-condensed-latin-600-normal.woff2': ['fonts/barlow-semi-condensed-latin-600-normal.woff2', 'font/woff2'],
+  '/fonts/barlow-semi-condensed-latin-700-normal.woff2': ['fonts/barlow-semi-condensed-latin-700-normal.woff2', 'font/woff2'],
   // The Vercel build copies these into public/lib. Locally use the installed version directly.
   '/lib/three.core.min.js': ['../node_modules/three/build/three.core.min.js', 'text/javascript'],
   '/lib/three.module.min.js': ['../node_modules/three/build/three.module.min.js', 'text/javascript'],

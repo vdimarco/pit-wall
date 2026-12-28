@@ -68,6 +68,16 @@ try {
   await page.keyboard.press('Escape');
   await fits();
 
+  // The championship grid retains the completed Hot Lap without spending another run.
+  await nav('team');
+  await page.locator('.cup [data-act=championship]').tap();
+  await page.locator('[data-rc=play]').filter({ hasText: 'Start race' }).waitFor();
+  assert.equal(await page.locator('[data-rc=qualify]').count(), 0);
+  await page.keyboard.press('Escape');
+  await select('event', 'quali').tap();
+  await visible('.lap');
+  assert.equal(submissions, 1);
+
   // A part suggestion should locate the exact choice and leave the final decision to the player.
   const advice = page.locator('.radio button[data-item]').first();
   if (await advice.count()) {

@@ -51,17 +51,31 @@ try {
   await page.goto(url);
   await page.getByLabel('Team name').fill('Command Motors');
   await page.getByRole('button', { name: 'Start your team' }).tap();
-  await page.locator('[data-act=event][data-id=race]').tap();
   await page.locator('[data-act=command]').tap();
+  await ready('Start race');
+  await rc('qualify').tap();
+  await page.locator('.brief').waitFor();
+  assert.equal(scored, 0);
+  requests.length = 0;
+  await page.locator('[data-act=event][data-id=race]').tap();
+  const enter = page.locator('[data-act=command]');
+  assert.ok(await enter.evaluate(el => el.getBoundingClientRect().bottom <= document.querySelector('footer').getBoundingClientRect().top),
+    'The daily GP action obscures the championship on a small phone');
+  await enter.tap();
   await ready('Start race');
   await fits(320, 568);
   await fits(568, 320);
   await fits(390, 844);
 
+  // The championship forecast can differ from the daily GP forecast.
+  await choose('pit', 'hard');
+  assert.equal(await page.getByRole('button', { name: 'Start on Hard' }).getAttribute('aria-pressed'), 'true');
+  assert.equal(requests.length, 1);
+
   // Pause during the POST, then keep the result paused at the start of lap one.
   const firstLap = page.waitForRequest(req => req.url() === url + '/api/command');
   await play.tap();
-  await firstLap;
+  assert.equal((await firstLap).postDataJSON().compound, 'hard');
   await ready('Pause');
   assert.equal(await play.isEnabled(), true, 'Cannot pause while waiting for the server');
   await play.tap();
@@ -94,6 +108,8 @@ try {
   const frozen = await page.locator('.rc-clock').textContent();
   assert.notEqual(frozen, '0:00.0');
   assert.notEqual(await page.locator('.rc-order [aria-current] strong').textContent(), 'You', 'Gap still frozen on the grid');
+  const rivalPlace = await page.locator('.rc-rival span:first-child').textContent();
+  assert.equal(await page.locator('.rc-rival-place').textContent(), 'P' + rivalPlace);
   await choose('mode', 'save');
   await choose('pit', 'hard');
   assert.equal(await page.locator('.rc-clock').textContent(), frozen);

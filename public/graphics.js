@@ -128,22 +128,43 @@ export function carArt(car, setup, color, tyreColor) {
   const fspan = 76 + aero * 8;
   const rspan = 50 + aero * 7;
   const pods = { kestrel: 15, aurora: 13, tornado: 19 }[car.engine];
-  const wheel = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="5" fill="#0b0c10" stroke="#343a48"/><rect x="${x + 3}" y="${y + h / 2 - 7}" width="${w - 6}" height="14" rx="3" fill="none" stroke="${tyreColor}" stroke-width="2"/>`;
+  const wheel = (x, y, w, h) => `<g transform="translate(${x} ${y})">
+    <rect width="${w}" height="${h}" rx="5" fill="url(#slick)" stroke="#343a48"/>
+    <path d="M3 3V${h - 3} M${w - 3} 3V${h - 3}" stroke="${esc(tyreColor)}" stroke-width="1.6"/>
+    <path d="M6 4H${w - 6}M6 ${h - 5}H${w - 6}" stroke="#d0dbed" opacity=".25"/>
+  </g>`;
+  const wing = (span, depth, y) => `<g transform="translate(${80 - span / 2} ${y})">
+    <rect y="-1" width="${span}" height="${depth + 3}" rx="2" fill="#080b11" stroke="#384250"/>
+    <rect width="${span}" height="${depth * .55}" fill="url(#paint)"/>
+    <path d="M0 ${depth * .74}h${span} M0 ${depth}h${span}" stroke="${c}" stroke-width="1.4"/>
+    <path d="M0 -4V${depth + 5} M${span} -4V${depth + 5}" stroke="#e3e7ee" stroke-width="3"/>
+  </g>`;
+  const half = `<path d="M78 43L45 62L75 51M77 74L45 67L76 61M68 163L43 182L72 188" fill="none" stroke="#777e88" stroke-width="1.6"/>
+    <path d="M50 93L72 104L76 193H47L43 156Z" fill="#0a0f15" stroke="#444e5a"/>
+    <path d="M48 149L50 111L60 103L52 118L50 146L60 172Z" fill="${c}"/>
+    <path d="M70 84L${66 - pods} 97L${69 - pods} 142L71 178H80V84Z" fill="url(#paint)"/>
+    <path d="M68 100L${70 - pods} 106L${74 - pods} 122L68 114Z" fill="#0a0f17"/>
+    <path d="M68 115L${70 - pods} 108L66 152L69 159L${76 - pods} 121Z" fill="white" opacity=".86"/>
+    <path d="M68 91L49 93L48 89L68 89" fill="#111722" stroke="#586170"/>
+    ${wheel(21, 43, 24, 40)}${wheel(16, 160, 28, 43)}`;
   return `<svg class="car-art" viewBox="0 0 160 240" role="img" aria-label="Your car from above">
-    <defs><linearGradient id="paint" x1="0" x2="1"><stop offset="0" stop-color="${c}" stop-opacity=".65"/><stop offset=".5" stop-color="${c}"/><stop offset="1" stop-color="${c}" stop-opacity=".65"/></linearGradient></defs>
-    <ellipse cx="80" cy="124" rx="56" ry="110" fill="#000" opacity=".35"/>
-    <rect x="${80 - fspan / 2}" y="16" width="${fspan}" height="${f1(front)}" rx="3" fill="url(#paint)"/>
-    <rect x="${80 - fspan / 2}" y="11" width="4" height="${f1(front + 9)}" fill="#c9d1e3"/><rect x="${76 + fspan / 2}" y="11" width="4" height="${f1(front + 9)}" fill="#c9d1e3"/>
-    <path d="M44 62L72 56M116 62L88 56M42 182L66 172M118 182L94 172" stroke="#8a93a8" stroke-width="3"/>
-    ${wheel(22, 46, 24, 40)}${wheel(114, 46, 24, 40)}${wheel(18, 160, 28, 46)}${wheel(114, 160, 28, 46)}
-    <path d="M76 18H84L90 92L${90 + pods} 104L${88 + pods} 150L91 188H69L${72 - pods} 150L${70 - pods} 104L70 92Z" fill="url(#paint)" stroke="#fff" stroke-opacity=".35"/>
-    <path d="M73 96H87L90 128H70Z" fill="#0b0c10"/>
-    <circle cx="80" cy="116" r="7.5" fill="#f2f4f8"/><path d="M73.5 113h13" stroke="${c}" stroke-width="3"/>
-    <path d="M68 108Q80 92 92 108M80 100V92" fill="none" stroke="#c9d1e3" stroke-width="2.5"/>
-    <path d="M76 132H84L82 186H78Z" fill="#0b0c10" opacity=".35"/>
-    <rect x="${80 - rspan / 2}" y="${f1(212 - rear / 2)}" width="${rspan}" height="${f1(rear)}" rx="3" fill="url(#paint)"/>
-    <rect x="${78 - rspan / 2}" y="196" width="4" height="32" fill="#c9d1e3"/><rect x="${78 + rspan / 2}" y="196" width="4" height="32" fill="#c9d1e3"/>
-    <rect x="76" y="188" width="8" height="18" fill="#343a48"/></svg>`;
+    <defs>
+      <linearGradient id="paint"><stop stop-color="${c}" stop-opacity=".55"/><stop offset=".45" stop-color="${c}"/><stop offset=".65" stop-color="${c}"/><stop offset="1" stop-color="${c}" stop-opacity=".6"/></linearGradient>
+      <linearGradient id="slick" x2="0" y2="1"><stop stop-color="#0a0b10"/><stop offset=".27" stop-color="#303641"/><stop offset=".58" stop-color="#11151e"/><stop offset="1" stop-color="#06080a"/></linearGradient>
+    </defs>
+    ${half}<g transform="translate(160 0) scale(-1 1)">${half}</g>
+    ${wing(fspan, front, 14)}
+    <path d="M76 14Q80 10 84 14L92 100L90 164L86 191H74L70 164L68 100Z" fill="url(#paint)" stroke="#fff" stroke-opacity=".42"/>
+    <path d="M75 35H85L86 43H74Z" fill="#f6f8fb"/>
+    <path d="M74 42L72 80M86 42L88 80" stroke="#fff" opacity=".72"/>
+    <text x="80" y="67" fill="#fff" stroke="#111721" stroke-width=".5" paint-order="stroke" font-size="9" font-weight="bold" text-anchor="middle">27</text>
+    <path d="M73 93H87Q99 119 89 128H71Q61 119 73 93Z" fill="#090d15"/>
+    <circle cx="80" cy="115" r="7.5" fill="#f2f4f8"/><path d="M73 113h14" stroke="${c}" stroke-width="4"/>
+    <path d="M68 113Q80 92 92 113M80 103V94" fill="none" stroke="#b1bfd1" stroke-width="2.6"/>
+    <path d="M72 132H88L82 184H78Z" fill="#0b0c10" opacity=".64"/>
+    <path d="M80 137V182" stroke="white"/>
+    <path d="M80 188V208" stroke="#485468" stroke-width="8"/>
+    ${wing(rspan, rear, 214 - rear / 2)}</svg>`;
 }
 
 export function helmet(color) {

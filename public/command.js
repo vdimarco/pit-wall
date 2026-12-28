@@ -61,6 +61,7 @@ function timing(root, track, start, entry, tyres, end) {
   const position = root.querySelector('.rc-position');
   const gap = root.querySelector('.rc-gap');
   const title = root.querySelector('.rc-projection');
+  const rival = root.querySelector('.rc-rival-place');
   const cars = new Map(start.order.map((r, i) => [r.grid, {
     team: r, row: tower.children[i], dot: root.querySelector(`[data-car="${r.grid}"]`),
     target: end?.order.find(o => o.grid === r.grid),
@@ -80,7 +81,9 @@ function timing(root, track, start, entry, tyres, end) {
     updated = seconds;
     const key = field.map(c => c.grid).join(',');
     if (key !== orderKey) {
-      title.textContent = projectTitle(entry, field.map(c => cars.get(c.grid).team)) || entry.stakes;
+      const order = field.map(c => cars.get(c.grid).team);
+      title.textContent = projectTitle(entry, order) || entry.stakes;
+      rival.textContent = 'P' + (order.findIndex(r => r.id === entry.rivalId) + 1);
       orderKey = key;
     }
     const leader = field[0].interval;
@@ -110,7 +113,7 @@ function stopLaps(history) {
 function radio(race, current, tyres) {
   const last = race.history.at(-1);
   const f = race.forecast;
-  if (!last && !current) return `First tyre locked. Call stops at the line. ${pct(f.chance)} chance of ${sky[f.rain].toLowerCase()} on laps ${f.from}–${f.until}.`;
+  if (!last && !current) return `Choose your starting tyres. ${pct(f.chance)} chance of ${sky[f.rain].toLowerCase()} on laps ${f.from}–${f.until}.`;
   if (current?.pit) return `Box confirmed. ${tyres[current.compound].name} tyres fitted. Stop cost ${current.pit.toFixed(1)}s.`;
   if (race.next.opportunity) return race.next.opportunity;
   if (!last) return 'Change pace or engine mode now. Pit calls apply at the line.';
@@ -154,14 +157,15 @@ function resultView(data, tyres, best, entry, receipt, nextRace) {
     <div class="rc-finish">
       <div class="rc-banner">
       ${position <= 3 || receipt?.champion ? trophy(receipt?.champion, position) : '<div class="rc-flag"></div>'}
-      <p class="rc-caption">${receipt?.champion ? 'Season champion' : position <= 3 ? 'On the podium' : 'Chequered flag'}</p>
-      <h2 tabindex="-1">P${position}<small> / ${data.order.length}</small></h2>
+      <p class="rc-caption">${position === 1 ? 'Victory' : position <= 3 ? 'On the podium' : 'Chequered flag'}</p>
+      <h2 tabindex="-1">P${position} <small>Race finish</small></h2>
       <p>${position === 1 ? 'Race winner' : split(me.gap) + 's to the winner'} · Started P${grid}</p>
       </div>
-      ${receipt ? `<div class="rc-prize">
+      ${receipt ? `<div class="rc-prize${receipt.champion ? ' rc-champion' : ''}">
+        <div class="rc-standing"><b>${receipt.champion ? 'Season champion' : `Championship · P${receipt.position}`}</b><span>${receipt.total} ${receipt.total === 1 ? 'pt' : 'pts'}</span></div>
         <strong>${esc(receipt.headline)}</strong>
         <p class="num">+${receipt.points} ${receipt.points === 1 ? 'pt' : 'pts'} · +${receipt.credits} cr · +${receipt.xp} XP</p>
-        <small>${esc(receipt.detail)} · ${esc(entry.driver)}</small>
+        <small>${esc(receipt.detail)}</small>
       </div>` : '<p class="rc-practice">Practice result · No championship points or credits</p>'}
       ${podium(data.order, r => r.gap ? split(r.gap) + " s" : time(r.total))}
       <div class="rc-summary num"><div>Race time<b>${time(me.total)}</b></div>
@@ -170,9 +174,9 @@ function resultView(data, tyres, best, entry, receipt, nextRace) {
       <p class="rc-comparison num">Pit stops · ${stops}
         ${best ? `<b class="${difference < 0 ? 'good' : ''}">${comparison}</b><span>Previous best · P${best.position} · ${time(best.total)} · Stops ${best.stops}</span>` : ''}</p>
       <div class="rc-actions">
-        ${nextRace !== null ? '<button type="button" data-rc="next" class="primary">Next circuit</button>' : ''}
+        ${nextRace !== null ? `<button type="button" data-rc="next" class="primary">${receipt?.final ? 'New season' : 'Next circuit'}</button>` : ''}
         <button type="button" data-rc="team" class="${nextRace === null ? 'primary' : ''}">Team HQ</button>
-        <button type="button" data-rc="again">Try again</button>
+        <button type="button" data-rc="again">Practice</button>
       </div>
     </div>
     <div><h3>Final classification</h3>${order(data, tyres, true, null, entry.rivalId)}
@@ -188,13 +192,14 @@ export function startCommand({ state, input, simulate, exit }) {
   const { track } = state.round;
   const { tyres, parts } = state.catalog;
   const engine = parts.engine.items.find(c => c.id === input.car.engine);
-  const startTyre = input.stints[0].compound;
+  let startTyre = input.stints[0].compound;
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const root = document.createElement('dialog');
   root.className = 'command';
+  root.style.setProperty('--livery', state.player.color);
   root.setAttribute('aria-label', 'Race command');
   root.innerHTML = `<div class="rc-shell">
-    <div class="rc-head"><h1><span class="emblem"><i></i><i></i><i></i></span> Race command</h1>
+    <div class="rc-head"><h1><span class="emblem"><i></i><i></i><i></i></span><span>Race command</span></h1>
       <span>${esc(track.name)}</span><b class="rc-season"></b><button type="button" data-rc="exit" aria-label="Exit race command">Exit</button></div>
     <div class="rc-body"></div>
   </div>`;
@@ -206,7 +211,7 @@ export function startCommand({ state, input, simulate, exit }) {
   let orderHeld = 0, planAhead = false;
   const speeds = [1, 2, 4, 8, 16, 32, 64];
   let speed = 8, view = 'map';
-  const evaluate = orders => simulate(orders, entry.development);
+  const evaluate = orders => simulate(orders, entry.development, startTyre);
   function syncSound() {
     const enabled = !!(running && active && !document.hidden && speed <= 4);
     if (enabled === audible) return;
@@ -261,7 +266,7 @@ export function startCommand({ state, input, simulate, exit }) {
             `<button type="button" data-rc="pace" value="${id}" title="${advice[id]}">${label}</button>`).join('')}</div>
           <div class="rc-pit-title"></div>
           <div class="rc-pit" role="group" aria-label="Call a pit stop">
-            ${Object.entries(tyres).map(([id, t]) => `<button type="button" data-rc="pit" value="${id}" aria-label="Box for ${esc(t.name)}">${tyre(t)}${esc(t.name)}</button>`).join('')}
+            ${Object.entries(tyres).map(([id, t]) => `<button type="button" data-rc="pit" value="${id}" style="--rubber:${esc(t.color)}" aria-label="Box for ${esc(t.name)}">${tyre(t)}${esc(t.name)}</button>`).join('')}
           </div>
         </div>
         <div class="rc-transport">
@@ -302,26 +307,27 @@ export function startCommand({ state, input, simulate, exit }) {
       b.setAttribute('aria-pressed', b.value === choice[b.dataset.rc]);
       b.disabled = !!busy || (!lap && !live);
     }
+    const grid = lap === 1;
     const canPit = lap > 1;
+    q('.rc-pit').setAttribute('aria-label', grid ? 'Starting tyres' : 'Call a pit stop');
     const cost = warned && active?.next ? active.next.pitLoss : race.next.pitLoss;
     q('.rc-pit-title').innerHTML = canPit
       ? `<b>${pit ? 'Box for ' + tyres[pit].name : 'Stay out'}</b><span>${pit ? `L${lap} · Tap again to cancel` : `Pit L${lap} · ~${cost.toFixed(1)}s${warned ? '' : ' now'}`}</span>`
-      : lap ? '<b>Opening stint</b><span>Pit calls open after the start</span>' : '<b>Bring it home</b><span>Pit lane closed</span>';
+      : grid ? '<b>Starting tyres</b><span>Race command only</span>' : '<b>Final lap</b><span>Pit lane closed</span>';
     for (const b of root.querySelectorAll('[data-rc=pit]')) {
-      b.setAttribute('aria-pressed', b.value === pit);
-      b.disabled = !canPit || !!busy;
+      b.setAttribute('aria-label', (grid ? 'Start on ' : 'Box for ') + tyres[b.value].name);
+      b.setAttribute('aria-pressed', b.value === (grid ? startTyre : pit));
+      b.disabled = !lap || !!busy;
     }
   }
 
   function brief(last) {
-    const f = race.forecast;
     const rival = race.order.findIndex(r => r.id === entry.rivalId);
     const projected = last && projectTitle(entry, race.order);
-    q('.rc-projection').textContent = projected || (entry.eligible ? 'First finish counts · ' : '') + entry.stakes;
-    q('.rc-forecast').textContent = !last ? `${pct(f.chance)} ${sky[f.rain].toLowerCase()} · L${f.from}–${f.until}`
-      : `Rival · ${entry.rival} P${rival + 1}`;
+    q('.rc-projection').textContent = projected || entry.stakes;
+    q('.rc-forecast').innerHTML = `Rival · ${esc(entry.rival)} <b class="rc-rival-place">P${rival + 1}</b>`;
     const incident = last?.incidents.find(e => e.kind !== 'pit') ?? last?.incidents[0];
-    const rivalInfo = `${entry.rival} · ${race.order[rival]?.style}${entry.eligible ? ` · +${RIVAL_BONUS} cr to beat them` : ''}`;
+    const rivalInfo = `Rival strategy · ${race.order[rival]?.style}${entry.eligible ? ` · +${RIVAL_BONUS} cr to beat ${entry.rival}` : ''}`;
     q('.rc-bulletin').textContent = !last ? [rivalInfo, entry.bonuses].filter(Boolean).join(' · ') :
       [last.events[0], incident?.text.replace(' Safety car next lap.', '')].filter(Boolean).join(' · ') || rivalInfo;
   }
@@ -335,17 +341,24 @@ export function startCommand({ state, input, simulate, exit }) {
     const compound = current?.compound ?? last?.compound ?? startTyre;
     const rubber = tyres[compound];
     const wear = current?.pit ? 0 : last?.wear ?? 0;
-    const condition = neutral ? 'Safety car' : !last && !current ? 'On the grid' : 'Green flag';
+    const grid = !last && !current;
+    const condition = neutral ? 'Safety car' : grid ? 'Grid' : 'Green flag';
+    body.classList.toggle('rc-grid', grid);
     const gap = last ? race.position === 1 ? 'Leader' : split(last.gap) : '–';
+    const quali = state.events.quali.best;
+    const gridSlot = quali ? `Hot lap<b>${time(quali.score)}</b>`
+      : `<button data-rc="qualify" aria-label="Go to Hot Lap qualifying" ${busy ? 'disabled' : ''}>Hot lap<b>Qualify ›</b></button>`;
     q('.rc-strip').innerHTML = `<div>Lap<b>${lap}<small> / ${race.laps}</small></b></div>
       <div>Position<b><span class="rc-position">P${race.position}</span><small> / ${race.order.length}</small></b></div>
-      <div>${current && !calm.matches ? 'Est. gap' : 'To leader'}<b class="rc-gap">${gap}</b></div><div>Last lap<b>${last ? time(last.time) : '–'}</b></div>
+      <div>${grid ? 'Pit loss' : current && !calm.matches ? 'Est. gap' : 'To leader'}<b class="rc-gap">${grid ? race.next.pitLoss.toFixed(1) + 's' : gap}</b></div>
+      <div>${last ? `Last lap<b>${time(last.time)}</b>` : grid ? gridSlot : `Pit loss<b>${race.next.pitLoss.toFixed(1)}s</b>`}</div>
       <div>${weather.temp} °C<b>${sky[weather.rain]}</b></div>`;
-    q('.rc-flag-status').innerHTML = `<b class="${neutral ? 'slow' : 'good'}">${condition}</b><span>${busy ? 'Updating' : running ? 'Racing' : current || last ? 'Paused' : 'Ready'}</span>`;
+    q('.rc-flag-status').innerHTML = `<b class="${neutral ? 'slow' : 'good'}">${condition}</b><span>${busy ? 'Updating' : running ? 'Racing' : current || last ? 'Paused' : entry.eligible ? 'First finish counts' : 'Practice'}</span>`;
     q('.rc-tower').innerHTML = order(race, tyres, false, compound, entry.rivalId);
     brief(last);
     const update = radio(race, current, tyres);
-    q('.rc-radio').innerHTML = `<b class="${error ? 'bad' : ''}">${error ? 'Race paused' : esc(entry.driver + ' · ' + entry.personality)}</b> ${esc(error || notice || update)}`;
+    const driver = error ? 'Race paused' : esc(entry.driver + ' · ' + entry.personality);
+    q('.rc-radio').innerHTML = `<b class="${error ? 'bad' : ''}">${driver}</b> ${esc(error || notice || update)}`;
     q('.rc-tyres').innerHTML = `<div>${tyre(rubber)}<b>${rubber.name}</b><span>${Math.round(wear)}% worn</span>
       <strong class="rc-mode">${last?.sick ? 'Power loss' : modes[current?.mode ?? mode]}</strong><b class="rc-heat num"></b></div>
       <div class="rc-wear"><i style="width:${wear}%;background:${rubber.color}"></i></div>`;
@@ -569,7 +582,7 @@ export function startCommand({ state, input, simulate, exit }) {
     pit = active = null;
     elapsed = 0;
     entry = careerEntry(state, input);
-    q('.rc-season').textContent = entry.eligible ? `Season ${entry.season} · R${entry.round}/${entry.rounds}` : 'Practice';
+    q('.rc-season').textContent = entry.eligible ? `S${entry.season} · R${entry.round}/${entry.rounds}` : 'Practice';
     body.innerHTML = '<p class="rc-loading" role="status">Forming the grid…</p>';
     try {
       race = await evaluate([]);
@@ -603,6 +616,7 @@ export function startCommand({ state, input, simulate, exit }) {
     const { rc } = button.dataset;
     if (rc === 'exit') return close();
     if (rc === 'team') return close('team');
+    if (rc === 'qualify') return close('qualify');
     if (rc === 'next') return close(nextRace);
     if (rc === 'again') return reset();
     if (!race || race.finished) return;
@@ -633,8 +647,13 @@ export function startCommand({ state, input, simulate, exit }) {
     } else if (rc === 'mode' || rc === 'pace') {
       changeOrder(rc, button.value);
     } else if (rc === 'pit') {
-      pit = pit === button.value ? null : button.value;
-      selected();
+      if (!active && !race.history.length) {
+        startTyre = button.value;
+        render();
+      } else {
+        pit = pit === button.value ? null : button.value;
+        selected();
+      }
     }
   });
   root.addEventListener('cancel', e => { e.preventDefault(); close(); });
