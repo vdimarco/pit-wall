@@ -13,6 +13,9 @@ Open pages update themselves. If yours looks old, reload it once.
 - **Your numbers sit over the main button** on every screen: position, gap, best, budget and runs left.
 - **Your lap time is the headline** after a run, with the sectors and the radio under it. Tap the arrow beside the events for the full story of a race.
 - **Standings show the gaps.** The shorter a team's bar, the further behind it is.
+- **More life on track.** Cars lift sand at Qasr Sands and smoke their tyres under hard braking.
+- **Lakes and the sea mirror their banks** on computers, and a low sun throws beams through the trees.
+- **Each circuit has its own colour.** Kerbs have ribs, and wheel ruts show where cars run wide.
 - **Sideways and on a computer**, the menu and your numbers stay in a header over two columns.
 
 ## 28 December: clearer tracks and a fuller running order
