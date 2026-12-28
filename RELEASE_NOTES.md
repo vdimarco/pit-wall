@@ -8,6 +8,9 @@ Open pages update themselves. If yours looks old, reload it once.
 
 - **Tarmac looks like tarmac.** Sunlit road no longer turns the colour of sand in long trackside shots.
 - **A clear view in the desert.** Tall grass no longer hides the cars from the low camera at Qasr Sands.
+- **More life on track.** Cars lift sand at Qasr Sands and smoke their tyres under hard braking.
+- **Lakes and the sea mirror their banks** on computers, and a low sun throws beams through the trees.
+- **Each circuit has its own colour.** Kerbs have ribs, and wheel ruts show where cars run wide.
 - **Retired cars are listed.** The Grand Prix running order shows who is out, and says how many teams don't fit when the board is long.
 - **Setup fits on one normal phone screen**, with far less scrolling on small phones.
 - **Bigger buttons** for changing race and opening your team earnings.
