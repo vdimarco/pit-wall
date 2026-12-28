@@ -1,7 +1,7 @@
 // Ground, road, kerbs and water.
 import * as THREE from 'three';
 import { WIDTH } from './circuit.js';
-import { GLSL, fbm, noise, random, smooth } from './noise.js';
+import { BUMP, GLSL, fbm, noise, random, smooth } from './noise.js';
 
 // distance from any point to the road, from a coarse grid
 export function nearMap(c) {
@@ -50,7 +50,7 @@ export function shapeLand(c, place) {
 let patched = 0;
 const patch = (m, uniforms, vert, frag, { vbegin = '', rough = '', normal = '', end = '' } = {}) => { const key = `land${patched++}`; m.customProgramCacheKey = () => key; m.onBeforeCompile = (s) => { Object.assign(s.uniforms, uniforms);
   s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${vert}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${vbegin}`);
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${vert.replace(/attribute[^;]+;/g, '')}\n${Object.keys(uniforms).map((k) => `uniform ${uniforms[k].type} ${k};`).join('\n')}\n${GLSL}${DUNE}`).replace('#include <map_fragment>', frag).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${rough}`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${normal}`).replace('#include <opaque_fragment>', `${end}\n#include <opaque_fragment>`); }; return m; };
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${vert.replace(/attribute[^;]+;/g, '')}\n${Object.keys(uniforms).map((k) => `uniform ${uniforms[k].type} ${k};`).join('\n')}\n${GLSL}${DUNE}${BUMP}`).replace('#include <map_fragment>', frag).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${rough}`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${normal}`).replace('#include <opaque_fragment>', `${end}\n#include <opaque_fragment>`); }; return m; };
 // metres from the centre line to where run-off tarmac ends and grass begins
 export function verge(c, s, side) { const k = (q) => -c.at(q).curv * side; return 7.6 + 15 * Math.max(smooth(0.003, 0.009, k(s)), smooth(0.004, 0.01, k(s - 60)), smooth(0.004, 0.01, k(s + 30))); }
 // how wooded a spot is, 0 to 1; the trees and the litter under them both follow it
@@ -70,8 +70,10 @@ export function groundMaterial(place, rain) {
     float floorw=(1.-vKind.x)*vKind.y; vec3 litter=mix(vec3(.052,.040,.024),vec3(.115,.082,.045),fine*.6+mid*.4); if(uSand>.5) litter=mix(vec3(.12,.145,.05),vec3(.22,.21,.09),fine*.6+mid*.4); g=mix(g,litter,clamp(floorw*(.45+.9*mid),0.,.85)); g*=1.-floorw*.18;
     if(uTown>.5){ vec3 pave = vec3(.30,.285,.26)*(.8+.3*mid+near*(fine-.5)*.25); float joint = near*max(smoothstep(.46,.5,abs(fract(p.x*.5)-.5)),smoothstep(.46,.5,abs(fract(p.y*.5)-.5))); pave *= 1.-joint*.25; g = mix(g, pave, max(vKind.x, smoothstep(.62,.5,fb(p*.018+4.))*smoothstep(.55,.9,vUp))); }
     vec3 tar = uRun*(.86+.22*mid+near*(h21(floor(p*42.))-.5)*.22); if(uSand>.5) tar=mix(tar,g,smoothstep(.42,.72,fb(p*.11+2.))*.75); g = mix(g, tar, vKind.x*smoothstep(-.12,.12, vKind.y));
+    // where cars ran wide: a pair of ruts beyond the run-off, worn down to the dirt
+    float rut = 0.; if(vKind.x>.99&&uTown<.5&&far<140.){ float out2=-vKind.y, along=vKind.z; float mid2=1.9+1.1*sin(along*.023)+.5*sin(along*.071+2.); float ran=smoothstep(.54,.66,fb(vec2(along*.011,3.)))*smoothstep(.1,.7,out2); float a2=abs(out2-mid2), w2=abs(a2-.8); rut=ran*smoothstep(.24+fwidth(out2),.05,w2)*(.75+.5*fine); g=mix(g,gD*(.5+.35*fine),clamp(rut,0.,1.)*mix(.7,.35,uSand)); }
     diffuseColor.rgb = g*(1.-.28*min(uWet,1.));`, { vbegin: 'vW = (modelMatrix*vec4(position,1.)).xyz; vKind = aKind; vUp = abs(normal.y);', end: `if(uWet<.5){ vec3 sheen=reflectedLight.directSpecular; outgoingLight+=(vec3(dot(sheen,vec3(.2126,.7152,.0722)))*vec3(.96,1.,1.05)*.22-sheen)*vKind.x*smoothstep(-.12,.12,vKind.y); }`, rough: 'roughnessFactor = mix(1., .55, min(uWet,1.)*vKind.x*smoothstep(-.12,.12,vKind.y)*(1.-uSand*.8));',
-      normal: `if(uSand>.5){ vec2 a=vW.xz; float d2=length(vW-cameraPosition); float e=max(.5,max(fwidth(a.x),fwidth(a.y))); vec2 sl=vec2(0.); vec3 flatUp=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz); if(vKind.x>.5||vKind.z<=.01) normal=flatUp; else { float h0=dune(a); sl=vec2(dune(a+vec2(e,0.))-h0,dune(a+vec2(0.,e))-h0)/e*vKind.z; normal=normalize((viewMatrix*vec4(-sl.x,1.,-sl.y,0.)).xyz); } vec2 wd=vec2(.77,.64); float bend=fb(a*.05)*14.; float px2=max(fwidth(a.x),fwidth(a.y)); float c1=cos(dot(a,wd)*15.+bend*3.+fb(a*.7)*5.)*.17*(1.-smoothstep(.04,.14,px2)), c2=cos(dot(a,wd)*2.1+bend+fb(a*.21)*7.)*.075*smoothstep(.35,.7,fb(a*.03+31.))*(1.-smoothstep(.5,1.6,px2)); float onSand=vKind.x>.5?smoothstep(.12,-.4,vKind.y):1.; normal=normalize(normal-(viewMatrix*vec4(wd.x*(c1+c2)*onSand,0.,wd.y*(c1+c2)*onSand,0.)).xyz); }` });
+      normal: `if(far<90.){ float turf=(1.-uSand)*(1.-uTown)*(1.-vKind.x*smoothstep(-.12,.12,vKind.y)); float foot2=max(fwidth(p.x),fwidth(p.y)); normal=bump(normal,-vViewPosition,(turf*(.030*fine*(1.-smoothstep(.10,.34,foot2))+.006*blades*(1.-smoothstep(.02,.07,foot2))+.16*mid)-.05*rut)*(1.-smoothstep(45.,90.,far))); } if(uSand>.5){ vec2 a=vW.xz; float d2=length(vW-cameraPosition); float e=max(.5,max(fwidth(a.x),fwidth(a.y))); vec2 sl=vec2(0.); vec3 flatUp=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz); if(vKind.x>.5||vKind.z<=.01) normal=flatUp; else { float h0=dune(a); sl=vec2(dune(a+vec2(e,0.))-h0,dune(a+vec2(0.,e))-h0)/e*vKind.z; normal=normalize((viewMatrix*vec4(-sl.x,1.,-sl.y,0.)).xyz); } vec2 wd=vec2(.77,.64); float bend=fb(a*.05)*14.; float px2=max(fwidth(a.x),fwidth(a.y)); float c1=cos(dot(a,wd)*15.+bend*3.+fb(a*.7)*5.)*.17*(1.-smoothstep(.04,.14,px2)), c2=cos(dot(a,wd)*2.1+bend+fb(a*.21)*7.)*.075*smoothstep(.35,.7,fb(a*.03+31.))*(1.-smoothstep(.5,1.6,px2)); float onSand=vKind.x>.5?smoothstep(.12,-.4,vKind.y):1.; normal=normalize(normal-(viewMatrix*vec4(wd.x*(c1+c2)*onSand,0.,wd.y*(c1+c2)*onSand,0.)).xyz); }` });
 }
 
 export function buildLand(c, land, place, rain) {
@@ -140,20 +142,27 @@ function kerbs(c, place, rain) {
       if (run) for (let k = 0; k < 4; k++) { const a = run.at + k; const b = start + k; if (side < 0) idx.push(a, b, a + 1, a + 1, b, b + 1); else idx.push(a, a + 1, b, a + 1, b + 1, b); }
       run = { len, at: start }; } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
-  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: t, roughness: rain ? 0.25 : 0.72, color: rain ? 0xaaaaaa : 0xffffff })); m.receiveShadow = true; return m;
+  // raised ribs across the kerb; paint has a sheen, the rubber laid over it is dull
+  const mat = new THREE.MeshStandardMaterial({ map: t, roughness: rain ? 0.25 : 0.72, color: rain ? 0xaaaaaa : 0xffffff }); mat.customProgramCacheKey = () => 'kerb';
+  mat.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${BUMP}`)
+    .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n float shown=max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b)); roughnessFactor*=mix(1.2,.84,smoothstep(.12,.55,shown));')
+    .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n { float m2=vMapUv.x*24.; float w3=fwidth(m2); float r3=fract(m2); normal=bump(normal,-vViewPosition,.016*smoothstep(0.,.34,r3)*smoothstep(1.,.4,r3)*(1.-smoothstep(.12,.45,w3))*(1.-smoothstep(.8,.95,vMapUv.y))); }'); };
+  const m = new THREE.Mesh(g, mat); m.receiveShadow = true; return m;
 }
 
 export function buildWater(land, sky, place, rain) {
   if (land.level < -900) return null;
   const size = place.sea ? 5200 : land.lake.r * 3; const g = new THREE.PlaneGeometry(size, size); g.rotateX(-Math.PI / 2);
-  const u = { uTime: { value: 0 }, uSky: { value: sky.texture }, uSun: { value: sky.sun }, uFog: { value: sky.horizon }, uRain: { value: rain }, uDeep: { value: new THREE.Color(place.sea ? 0x0b3a4c : 0x1b3227) }, uBig: { value: place.sea ? 1 : 0.35 } };
+  const u = { uTime: { value: 0 }, uSky: { value: sky.texture }, uSun: { value: sky.sun }, uFog: { value: sky.horizon }, uRain: { value: rain }, uDeep: { value: new THREE.Color(place.sea ? 0x0b3a4c : 0x1b3227) }, uBig: { value: place.sea ? 1 : 0.35 }, uMir: { value: null }, uMirM: { value: new THREE.Matrix4() }, uMirOn: { value: 0 } };
   const m = new THREE.ShaderMaterial({ uniforms: u, vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix*vec4(position,1.); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }',
-    fragmentShader: `varying vec3 vW; uniform float uTime,uRain,uBig; uniform sampler2D uSky; uniform vec3 uSun,uFog,uDeep; ${GLSL}
+    fragmentShader: `varying vec3 vW; uniform float uTime,uRain,uBig,uMirOn; uniform sampler2D uSky,uMir; uniform mat4 uMirM; uniform vec3 uSun,uFog,uDeep; ${GLSL}
       vec2 slope(vec2 p, float d){ vec2 s=vec2(0.); float a=.45; float f=.16; for(int i=0;i<5;i++){ float fi=float(i); float fade=1.-smoothstep(.12/f,1.1/f,d*.012); vec2 dir=vec2(cos(fi*2.4+.5),sin(fi*2.4+.5)); vec2 q=p*f+dir*uTime*(.12+.1*fi)+fi*13.; float e=.35; float n=vn(q); s+=vec2(vn(q+vec2(e,0.))-n, vn(q+vec2(0.,e))-n)*a*fade; f*=2.35; a*=.82; } return s; }
       void main(){ vec3 v=cameraPosition-vW; float d=length(v); v/=d; vec2 s=slope(vW.xz,d)*(.16+.2*uBig); vec3 n=normalize(vec3(-s.x,1.,-s.y)); vec3 r=reflect(-v,n); r.y=abs(r.y)+.01; r=normalize(r);
-        vec2 uv=vec2(atan(r.z,r.x)/6.2831853+.5, asin(r.y)/3.14159265+.5); vec3 sky=min(textureLod(uSky,uv,2.5).rgb,vec3(3.)); float fr=.02+.98*pow(1.-max(dot(n,v),0.),5.); fr=min(fr,.72);
+        vec2 uv=vec2(atan(r.z,r.x)/6.2831853+.5, asin(r.y)/3.14159265+.5); vec3 sky=min(textureLod(uSky,uv,2.5).rgb,vec3(3.));
+        // the banks, buildings and boats, broken up by the same waves; ripples stretch a reflection towards the eye
+        if(uMirOn>.5){ vec4 mp=uMirM*vec4(vW,1.); vec2 mu=mp.xy/mp.w*.5+.5+s*vec2(.22,.5)*min(1.,40./d); float in2=smoothstep(0.,.04,mu.x)*smoothstep(1.,.96,mu.x)*smoothstep(0.,.04,mu.y)*smoothstep(1.,.96,mu.y); vec3 mir=vec3(0.); for(int i=-1;i<=1;i++) mir+=min(textureLod(uMir,mu+vec2(0.,float(i)*.006),1.).rgb,vec3(3.))*(i==0?.5:.25); sky=mix(sky,mir,in2); } float fr=.02+.98*pow(1.-max(dot(n,v),0.),5.); fr=min(fr,.72);
         vec3 body=uDeep*(.55+.5*max(uSun.y,0.))*(1.-.4*uRain*.5); body+=vec3(.02,.06,.06)*uBig*(s.x+s.y)*2.;
         vec3 c=mix(body,sky,fr); float spec=pow(max(dot(r,uSun),0.),420.)*14.*(uRain>0.?0.:1.); c+=vec3(1.,.93,.8)*spec; c=mix(c,uFog,1.-exp(-d*d*.00000009)); gl_FragColor=vec4(c,1.); }` });
-  const mesh = new THREE.Mesh(g, m); mesh.position.set(place.sea ? 0 : land.lake.x, land.level, place.sea ? land.shore + size / 2 - 30 : land.lake.z); mesh.userData.tick = (t) => { u.uTime.value = t; }; return mesh;
+  const mesh = new THREE.Mesh(g, m); mesh.position.set(place.sea ? 0 : land.lake.x, land.level, place.sea ? land.shore + size / 2 - 30 : land.lake.z); mesh.userData.tick = (t) => { u.uTime.value = t; }; mesh.userData.mirror = u; return mesh;
 }
 export { fbm, noise };

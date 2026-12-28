@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { GLSL } from './noise.js';
 
+// The neutral grade. Each circuit bends it a little (see place.js); the garage keeps it.
+const GRADE = { sat: 1.12, con: 1.1, lift: [-0.001, 0, 0.002], gain: [1.03, 1, 0.965] };
 export function buildFilm(renderer, { samples = 4, taps = 20 } = {}) {
   const size = new THREE.Vector2(); const opts = { type: THREE.HalfFloatType, generateMipmaps: false };
   const main = new THREE.WebGLRenderTarget(4, 4, { ...opts, samples }); main.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
@@ -12,15 +14,19 @@ export function buildFilm(renderer, { samples = 4, taps = 20 } = {}) {
   const T = (v = null) => ({ value: v });
   // Air and contact, read from the depth picture: soft shade where surfaces meet, cloud shadows drifting over the land, sunlit haze.
   const lit = new THREE.WebGLRenderTarget(4, 4, { ...opts, depthBuffer: false });
-  const air = pass({ tC: T(main.texture), tD: T(main.depthTexture), uInv: T(new THREE.Matrix4()), uEye: T(new THREE.Vector3()), uSun: T(new THREE.Vector3(0, 1, 0)), uWarm: T(new THREE.Color(1, 0.9, 0.75)), uClear: T(0), uPx: T(new THREE.Vector2()), uZoom: T(1), uTime: T(0), uShade: T(1) }, `
-    varying vec2 vUv; uniform sampler2D tC,tD; uniform mat4 uInv; uniform vec3 uEye,uSun,uWarm; uniform vec2 uPx; uniform float uClear,uZoom,uTime,uShade; ${GLSL}
+  const air = pass({ tC: T(main.texture), tD: T(main.depthTexture), uInv: T(new THREE.Matrix4()), uEye: T(new THREE.Vector3()), uSun: T(new THREE.Vector3(0, 1, 0)), uWarm: T(new THREE.Color(1, 0.9, 0.75)), uClear: T(0), uPx: T(new THREE.Vector2()), uZoom: T(1), uTime: T(0), uShade: T(1), uSunAt: T(new THREE.Vector3()) }, `
+    varying vec2 vUv; uniform sampler2D tC,tD; uniform mat4 uInv; uniform vec3 uEye,uSun,uWarm,uSunAt; uniform vec2 uPx; uniform float uClear,uZoom,uTime,uShade; ${GLSL}
     vec3 at(vec2 uv){ vec4 w=uInv*vec4(vec3(uv,texture2D(tD,uv).r)*2.-1.,1.); return w.xyz/w.w; }
     float ign(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); }
     void main(){ vec4 c=texture2D(tC,vUv); float z=texture2D(tD,vUv).r; if(z>=.9999999){ gl_FragColor=c; return; } vec3 P=at(vUv); vec3 V=P-uEye; float d=length(V); V/=d;
       vec3 px=at(vUv+vec2(uPx.x,0.))-P, qx=P-at(vUv-vec2(uPx.x,0.)), py=at(vUv+vec2(0.,uPx.y))-P, qy=P-at(vUv-vec2(0.,uPx.y)); vec3 n=normalize(cross(dot(px,px)<dot(qx,qx)?px:qx, dot(py,py)<dot(qy,qy)?py:qy));
       float R=.85; float rad=R*uZoom/d*.5/uPx.y; float ao=0.; float turn=ign(gl_FragCoord.xy)*6.2831853; if(rad>2.5){ float rp=min(rad,70.); for(int i=0;i<${taps > 10 ? 14 : 7};i++){ float u=(float(i)+.5)/${taps > 10 ? '14.' : '7.'}; float a=turn+float(i)*2.3999632; vec3 q=at(vUv+vec2(cos(a),sin(a))*sqrt(u)*rp*uPx)-P; float l2=dot(q,q); ao+=max(0.,dot(q,n)-.012-.0006*d)/(l2+.06)*smoothstep(R*R*1.6,R*R*.3,l2); } ao*=${taps > 10 ? '.105' : '.21'}*smoothstep(2.5,7.,rad); }
-      ao+=(fract(gl_FragCoord.x*.5)>.5?-.5:.5)*dFdx(ao); ao+=(fract(gl_FragCoord.y*.5)>.5?-.5:.5)*dFdy(ao); float shade=1.-clamp(ao*mix(.35,1.,c.a),0.,.62)*uShade; c.rgb*=shade;
-      if(uClear>0.){ float n2=fb(P.xz*.0021+vec2(uTime*.006,uTime*.002)); float cloud=smoothstep(.57,.70,n2)*uClear; c.rgb*=mix(vec3(1.),vec3(.62,.68,.78),cloud); float toSun=max(dot(V,uSun),0.); float haze=1.-exp(-d*.00042); c.rgb+=uWarm*(pow(toSun,5.)*.42+.03)*haze*uClear; }
+      ao+=(fract(gl_FragCoord.x*.5)>.5?-.5:.5)*dFdx(ao); ao+=(fract(gl_FragCoord.y*.5)>.5?-.5:.5)*dFdy(ao); // sunlight reaches into corners that sky light cannot, so bright pixels take less of this shade
+       float sunny=smoothstep(.22,.9,dot(c.rgb,vec3(.21,.72,.07)))*uClear; float shade=1.-clamp(ao*mix(.35,1.,c.a)*mix(1.,.55,sunny),0.,.62)*uShade; c.rgb*=shade;
+      if(uClear>0.){ float n2=fb(P.xz*.0021+vec2(uTime*.006,uTime*.002)); float cloud=smoothstep(.57,.70,n2)*uClear; c.rgb*=mix(vec3(1.),vec3(.62,.68,.78),cloud); float toSun=max(dot(V,uSun),0.); float haze=1.-exp(-d*.00042); c.rgb+=uWarm*(pow(toSun,5.)*.42+.03)*haze*uClear;
+        // shafts: walk towards the sun and count open sky; trees and stands on the way cut the lit air into beams
+        if(uSunAt.z>0.&&toSun>.35){ float open=0.; float j=ign(gl_FragCoord.xy+17.); vec2 way=(uSunAt.xy-vUv); way*=min(1.,.55/max(length(way),1e-3)); for(int i=0;i<${taps > 10 ? 14 : 6};i++){ vec2 q=vUv+way*(float(i)+j)/${taps > 10 ? '14.' : '6.'}; open+=q.x<0.||q.y<0.||q.x>1.||q.y>1.?.5:step(.9999999,texture2D(tD,q).r); } open/=${taps > 10 ? '14.' : '6.'};
+          c.rgb+=uWarm*pow(toSun,7.)*open*open*(1.-exp(-d*.011))*.5*uClear*uSunAt.z*mix(.25,1.,c.a); } }
       gl_FragColor=c; }`);
   // Steady picture: each frame is drawn a fraction of a pixel aside and blended into the last one, followed back to where it was.
   const kept = [0, 1].map(() => new THREE.WebGLRenderTarget(4, 4, { ...opts, depthBuffer: false })); let turn = 0; let count = 0; const now = new THREE.Matrix4(); const HAL = [[.5, .333], [.25, .667], [.75, .111], [.125, .444], [.625, .778], [.375, .222], [.875, .556], [.0625, .889]];
@@ -58,14 +64,17 @@ export function buildFilm(renderer, { samples = 4, taps = 20 } = {}) {
   return {
     settings: last.uniforms, target: main,
     resize() { renderer.getDrawingBufferSize(size); main.setSize(size.x, size.y); blurred.setSize(size.x, size.y); lit.setSize(size.x, size.y); for (const t of kept) t.setSize(size.x, size.y); glow.forEach((g, i) => g.setSize(Math.max(2, size.x >> (i + 1)), Math.max(2, size.y >> (i + 1)))); fresh = true; },
+    grade({ sat, con, lift, gain } = {}) { const u = last.uniforms; u.uSat.value = sat ?? GRADE.sat; u.uCon.value = con ?? GRADE.con; u.uLift.value.fromArray(lift ?? GRADE.lift); u.uGain.value.fromArray(gain ?? GRADE.gain); },
     cut() { fresh = true; }, // a new shot must not smear from the old one
     // carMove takes a point on the car now to where it was; shutter is the share of the frame time the film is exposed
     render(world, camera, { carMove = null, shutter = 0.5, weather = null, time = 0, focus = 1, open = 0 } = {}) {
       now.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); if (fresh) { prev.copy(now); count = 0; } const pe = camera.projectionMatrix.elements; const [e8, e9] = [pe[8], pe[9]]; const [jx, jy] = HAL[count++ % 8]; if (!fresh) { pe[8] += (jx * 2 - 1) / size.x; pe[9] += (jy * 2 - 1) / size.y; }
       renderer.setRenderTarget(main); renderer.clear(); renderer.render(world, camera);
       vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); pe[8] = e8; pe[9] = e9;
+      // where the sun is in the picture; z falls to 0 as it leaves the frame, so beams fade out and never switch off
+      const at = last.uniforms.uSunAt.value; const shaft = air.uniforms.uSunAt.value; at.z = shaft.z = 0; if (weather?.clear) { sunAt.set(weather.sun.x, weather.sun.y, weather.sun.z, 0).applyMatrix4(now); if (sunAt.w > 0) { const [sx, sy] = [sunAt.x / sunAt.w, sunAt.y / sunAt.w]; const out = Math.max(Math.abs(sx), Math.abs(sy)); at.set(sx * 0.5 + 0.5, sy * 0.5 + 0.5, out < 1.02 ? 1 : 0); shaft.set(at.x, at.y, Math.max(0, Math.min(1, (1.5 - out) / 0.5))); } }
       const w = air.uniforms; w.uInv.value.copy(vp).invert(); w.uEye.value.copy(camera.position); w.uPx.value.set(1 / size.x, 1 / size.y); w.uZoom.value = camera.projectionMatrix.elements[5]; w.uTime.value = time; w.uClear.value = weather?.clear ?? 0; if (weather) { w.uSun.value.copy(weather.sun); w.uWarm.value.copy(weather.warm); } run(air, lit); const d = steady.uniforms; d.uInv.value.copy(vp).invert(); d.uPrev.value.copy(prev); if (carMove) d.uCar.value.copy(carMove); else d.uCar.value.identity(); d.uPx.value.set(1 / size.x, 1 / size.y); d.uFresh.value = fresh ? 1 : 0; d.tH.value = kept[turn].texture; turn ^= 1; run(steady, kept[turn]); const u = blur.uniforms; u.tC.value = kept[turn].texture; u.uFocus.value = focus; u.uOpen.value = open;
-      const at = last.uniforms.uSunAt.value; last.uniforms.uWide.value = size.x / size.y; if (weather?.clear) { sunAt.set(weather.sun.x, weather.sun.y, weather.sun.z, 0).applyMatrix4(now); at.set(sunAt.x / sunAt.w * 0.5 + 0.5, sunAt.y / sunAt.w * 0.5 + 0.5, sunAt.w > 0 && Math.abs(sunAt.x) < sunAt.w * 1.02 && Math.abs(sunAt.y) < sunAt.w * 1.02 ? 1 : 0); } else at.z = 0; u.uInv.value.copy(vp).invert(); u.uPrev.value.copy(prev); if (carMove) u.uCar.value.copy(carMove); else u.uCar.value.identity(); u.uAmount.value = fresh ? 0 : shutter; u.uPx.value.set(1 / size.x, 1 / size.y); run(blur, blurred); prev.copy(now); fresh = false;
+      last.uniforms.uWide.value = size.x / size.y; u.uInv.value.copy(vp).invert(); u.uPrev.value.copy(prev); if (carMove) u.uCar.value.copy(carMove); else u.uCar.value.identity(); u.uAmount.value = fresh ? 0 : shutter; u.uPx.value.set(1 / size.x, 1 / size.y); run(blur, blurred); prev.copy(now); fresh = false;
       let src = blurred; glow.forEach((g, i) => { down.uniforms.tC.value = src.texture; down.uniforms.uPx.value.set(1 / src.width, 1 / src.height); down.uniforms.uFirst.value = i ? 0 : 1; run(down, g); src = g; });
       for (let i = glow.length - 1; i > 0; i--) { up.uniforms.tC.value = glow[i].texture; up.uniforms.uPx.value.set(1 / glow[i].width, 1 / glow[i].height); run(up, glow[i - 1], true); }
       run(last, null);
