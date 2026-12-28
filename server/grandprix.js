@@ -7,6 +7,7 @@ import { carModel, simulateLap, wearPerLap, warmUp, fuelAt, raceLaps, checkStrat
 
 export const GP_FROM = 360; // the first day with these rules
 export const GRID = 10; // nine AI teams and you
+export const CALLS_FROM = 362; // the first day a scored race may carry calls made during the race
 export const DNF = 90_000; // scores from here up are cars that did not finish
 export { MODES };
 // seconds lost for each car ahead of you on the grid, and how often the safety car comes out
@@ -14,6 +15,21 @@ const TRAFFIC = { harbour: 1.7, summit: 1.2, marsh: 1, dunes: 1.3, velodrome: 0.
 const SAFETY = { harbour: 0.6, summit: 0.4, marsh: 0.3, dunes: 0.4, velodrome: 0.3 };
 const SAFETY_LAPS = 3;
 const round3 = (x) => Math.round(x * 1000) / 1000;
+
+// Calls made while the race is on. One made during lap 5 can bring the car in at the end of lap 5;
+// a new engine mode or attack level counts from lap 6. Everything before the call stays as it was.
+function checkCalls(calls, laps) {
+  if (!Array.isArray(calls) || calls.length > laps) throw new Error('Too many calls');
+  let last = 0;
+  for (const c of calls) {
+    if (!Number.isInteger(c?.lap) || c.lap <= last || c.lap >= laps) throw new Error('A call must be made before the last lap');
+    if (c.pit !== undefined && c.pit !== 'stay' && !TYRES[c.pit]) throw new Error('Pick a tyre');
+    if (c.mode !== undefined && !MODES[c.mode]) throw new Error('Pick an engine mode');
+    if (c.attack !== undefined && (!Number.isInteger(c.attack) || c.attack < 1 || c.attack > 5)) throw new Error('Attack is 1 to 5');
+    last = c.lap;
+  }
+  return new Map(calls.map((c) => [c.lap, c]));
+}
 
 // What the race will bring. Only `forecast` and `safety` may be shown before a run.
 export function raceDay(info, laps, seed = `gp-day-${info.number}`) {
@@ -67,12 +83,13 @@ export function driveLap(build, geo, { lap, laps, grid, weather, neutral, compou
   return { time, lost, run, vLimit: model.vLimit, worn, hot: model.overheat > 0 };
 }
 
-export function runGrandPrix(build, geo, info, { stints, attack, mode, onRain, onSafety }, { seed, grid }) {
+export function runGrandPrix(build, geo, info, { stints, attack, mode, onRain, onSafety, calls = [] }, { seed, grid }) {
   const laps = raceLaps(geo);
   checkStrategy(stints, laps, info.weather.rain);
   if (!Number.isInteger(attack) || attack < 1 || attack > 5) throw new Error('Attack is 1 to 5');
-  const engine = MODES[mode];
-  if (!engine) throw new Error('Pick an engine mode');
+  if (!MODES[mode]) throw new Error('Pick an engine mode');
+  const ordered = checkCalls(calls, laps);
+  let called = 0; // the lap of the last word on tyres
   const day = raceDay(info, laps);
   const { crew } = build.parts;
   const random = rng(seed);
@@ -80,14 +97,15 @@ export function runGrandPrix(build, geo, info, { stints, attack, mode, onRain, o
   // One draw decides how much this engine will take. The plan decides how much you ask of it.
   const fate = random();
   const failLap = 4 + Math.floor(random() * (laps - 5));
-  const { risk, hot, failure, trouble: threshold } = engineRisk(build.parts.engine, build.tune.cooling, attack, mode, info.weather.temp, dayOf(info.number));
-  const trouble = fate < failure ? 'stops' : fate < threshold ? 'sick' : null;
+  const engineNow = () => engineRisk(build.parts.engine, build.tune.cooling, attack, mode, info.weather.temp, dayOf(info.number));
+  let { risk, hot } = engineNow();
+  let trouble = null;
 
   const plan = stints.map((s) => ({ ...s }));
-  const out = { laps: [], events: [], stints: [], rain: [], neutral: [] };
+  const out = { laps: [], events: [], stints: [], rain: [], neutral: [], wears: [] };
   const say = (lap, text) => out.events.push({ lap, text });
   let total = 0;
-  let film = null; // the final lap, for the replay
+  let film = null; // the last lap at racing speed, for the replay
   let wear = 0;
   let age = 0;
   let early = false; // one early stop per safety car
@@ -99,30 +117,46 @@ export function runGrandPrix(build, geo, info, { stints, attack, mode, onRain, o
     const neutral = day.neutral(lap);
     if (lap === day.change) say(lap, ['The track is drying', weather.rain > info.weather.rain ? 'Rain arrives' : 'The rain eases', 'Heavy rain arrives'][weather.rain]);
     if (neutral && !day.neutral(lap - 1)) say(lap, 'Safety car');
+    if (lap === failLap) { // how the engine is being used by now decides it
+      const { failure, trouble: threshold } = engineNow();
+      trouble = fate < failure ? 'stops' : fate < threshold ? 'sick' : null;
+    }
     if (lap === failLap && trouble === 'stops') { say(lap, 'The engine lets go. Out of the race'); break; }
     if (lap === failLap && trouble === 'sick') say(lap, 'Engine trouble, down on power to the end');
 
     const compound = tyre.compound;
     const { time, lost, run, vLimit, worn } = driveLap(build, geo, {
-      lap, laps, grid, weather, neutral, compound, age, wear, attack, mode: engine, sick: trouble === 'sick' && lap >= failLap,
+      lap, laps, grid, weather, neutral, compound, age, wear, attack, mode: MODES[mode], sick: trouble === 'sick' && lap >= failLap,
     }, random);
     if (lost) say(lap, `${build.parts.driver.name} ran wide (+${lost.toFixed(1)}s)`);
-    if (lap === laps && !neutral) film = telemetry(run.speeds, vLimit);
+    if (!neutral) film = [run.speeds, vLimit];
     wear = worn;
     age++;
     total += time;
     out.laps.push(round3(time));
     out.rain.push(weather.rain);
     out.neutral.push(neutral);
+    out.wears.push(Math.round(worn * 100));
 
     // ---- box at the end of this lap? ----
     const left = laps - lap;
     if (!left) break;
+    const order = ordered.get(lap);
+    if (order) {
+      attack = order.attack ?? attack;
+      mode = order.mode ?? mode;
+      ({ risk, hot } = engineNow());
+      if (order.pit) { called = lap; plan.length = 0; tyre.laps = age + left; }
+    }
     const due = tyre.laps - age;
-    const wanted = onRain === 'switch' && day.change && lap >= day.change && left > 1 ? betterTyre(compound, weather.rain, left) : null;
+    // the pit wall's own call stands until the weather changes again
+    const wanted = onRain === 'switch' && day.change && lap >= day.change && called < day.change && left > 1 ? betterTyre(compound, weather.rain, left) : null;
     let next = null;
     let why = '';
-    if (wanted) {
+    if (order?.pit && order.pit !== 'stay') {
+      next = { compound: order.pit, laps: left };
+      why = ' on your call';
+    } else if (wanted) {
       next = { compound: wanted, laps: left };
       plan.length = 0;
       why = ' for the weather';
@@ -134,7 +168,7 @@ export function runGrandPrix(build, geo, info, { stints, attack, mode, onRain, o
       why = ' under the safety car';
     }
     // a planned tyre that no longer suits the weather is not fitted
-    const misfit = next && !wanted && onRain === 'switch' && day.change && lap >= day.change ? betterTyre(next.compound, weather.rain, Math.max(left, 5)) : null;
+    const misfit = next && !wanted && !order?.pit && onRain === 'switch' && day.change && lap >= day.change ? betterTyre(next.compound, weather.rain, Math.max(left, 5)) : null;
     if (misfit) {
       plan.length = 0;
       const lasts = wear + (wear / age) * left < 0.65;
@@ -152,7 +186,8 @@ export function runGrandPrix(build, geo, info, { stints, attack, mode, onRain, o
   }
   if (age) endStint();
   const dnf = out.laps.length < laps;
-  return { ...out, ...film, score: dnf ? DNF + (laps - out.laps.length) * 100 : round3(total), grid, risk, hot, ...(dnf && { dnf }), ...(trouble === 'sick' && { sick: true }),
+  if (called && !dnf && !info.weather.rain && !out.rain.some(Boolean) && new Set(out.stints.map((s) => s.compound)).size < 2) throw new Error('A dry race needs two different tyres. Stop for another kind.');
+  return { ...out, ...(film && telemetry(...film)), score: dnf ? DNF + (laps - out.laps.length) * 100 : round3(total), grid, risk, hot, ...(dnf && { dnf }), ...(trouble === 'sick' && { sick: true }),
     traffic: Math.round((grid - 1) * TRAFFIC[info.trackId] * 10) / 10 };
 }
 

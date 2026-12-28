@@ -14,6 +14,7 @@ const FILES = {
   '/career.js': ['career.js', 'text/javascript'],
   '/career.css': ['career.css', 'text/css'],
   '/risk.js': ['risk.js', 'text/javascript'],
+  '/progress.js': ['progress.js', 'text/javascript'],
   '/telemetry.js': ['telemetry.js', 'text/javascript'],
   '/app.js': ['app.js', 'text/javascript'],
   '/garage.js': ['garage.js', 'text/javascript'],

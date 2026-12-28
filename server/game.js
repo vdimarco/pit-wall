@@ -6,8 +6,9 @@ import { runCommand } from './command.js';
 import { cleanInput } from './input.js';
 import { LONG, runLong } from './longrun.js';
 import { rivals, gridSlot } from './rivals.js';
+import { timeline } from '../public/progress.js';
 import { wayOf } from './feedback.js';
-import { DNF, GP_FROM, GRID, raceDay } from './grandprix.js';
+import { DNF, GP_FROM, GRID, raceDay, CALLS_FROM } from './grandprix.js';
 import { EVENTS, roundInfo, geometry, raceLaps, runEvent, reviewRun } from './sim.js';
 
 const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
@@ -61,7 +62,7 @@ export function createGame({ store, now = () => Date.now(), roundMs = 86_400_000
   const rank = (rows, event) => rows.sort((a, b) =>
     (EVENTS[event].lowerWins ? a.score - b.score : b.score - a.score) || (a.run ?? Infinity) - (b.run ?? Infinity));
 
-  async function board(token, { event, round, league }) {
+  async function board(token, { event, round, league, live }) {
     const player = await auth(token);
     if (typeof event !== 'string' || !Object.hasOwn(EVENTS, event)) throw new GameError('Unknown competition');
     const day = today();
@@ -77,6 +78,8 @@ export function createGame({ store, now = () => Date.now(), roundMs = 86_400_000
       ...(closed && { circuit: raceSummary(n) }),
       rows: rows.map((r) => {
         const out = { team: r.team, color: r.color, bot: !!r.bot, you: r.id === player.id, score: r.score, sectors: r.result.sectors };
+        // times through the run, for the replay; not the tyres or the setup behind them
+        if (live) out.line = timeline(event, r.result);
         // Rival setups stay secret until the round closes.
         if (closed) out.input = cleanInput(event, r.input);
         return out;
@@ -208,6 +211,23 @@ export function createGame({ store, now = () => Date.now(), roundMs = 86_400_000
     }
   }
 
+  // The same race again with other calls from the pit wall. Nothing is stored and it scores nothing:
+  // to count, the plan has to be raced.
+  async function replan(token, body) {
+    const player = await auth(token);
+    const { round, grid, ran } = body;
+    if (!isRaceId(round) || dayOf(round) !== today()) throw new GameError('A new round has started. Check the new track first.', 409);
+    const info = roundInfo(round);
+    if (!info.gp || !(await store.bestRuns(round, round, { scores: true, event: 'race' })).some((r) => r.id === player.id)) throw new GameError('Run this Grand Prix first');
+    if (!Number.isInteger(grid) || grid < 1 || grid > GRID) throw new GameError('No such grid slot');
+    const race = (calls) => runEvent('race', cleanInput('race', { ...body, calls }), info, `gp-${round}`, { grid });
+    try {
+      // The time of the run it starts from shows that this car really raced, so trials can't test new parts for free.
+      if (race(ran?.calls).score !== ran?.score) throw new Error('Calls can only change a race you have run');
+      return { result: race(body.calls), scored: dayOf(round) >= CALLS_FROM };
+    } catch (error) { throw new GameError(error.message); }
+  }
+
   async function telemetry(token, { round }) {
     await auth(token);
     const n = Number(round);
@@ -224,6 +244,7 @@ export function createGame({ store, now = () => Date.now(), roundMs = 86_400_000
     if (!isRaceId(round) || dayOf(round) !== today()) throw new GameError('A new round has started. Check the new track first.', 409);
     const input = cleanInput(event, body);
     const info = roundInfo(round);
+    if (input.calls && dayOf(round) < CALLS_FROM) throw new GameError('Calls during a scored race start with the next race day');
     // the grid slot comes from your best hot lap in this race
     const hot = event === 'race' && info.gp
       ? (await store.bestRuns(round, round, { scores: true, event: 'quali' })).find((r) => r.id === player.id && r.event === 'quali')
@@ -269,5 +290,5 @@ export function createGame({ store, now = () => Date.now(), roundMs = 86_400_000
     return { code: wanted };
   }
 
-  return { join, state, run, command, telemetry, board, season, createLeague, joinLeague };
+  return { join, state, run, command, replan, telemetry, board, season, createLeague, joinLeague };
 }

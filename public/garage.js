@@ -62,7 +62,9 @@ export function loadInput(draft, input) {
 export function sameRun(input, run, grid) {
   const prev = run?.input;
   if (!prev || (input.event === 'race' && run.result?.grid !== grid)) return false;
+  if (JSON.stringify(input.calls ?? []) !== JSON.stringify(prev.calls ?? [])) return false;
   return Object.entries(input).every(([key, value]) => {
+    if (key === 'calls') return true;
     if (key === 'event' || key === 'round') return true;
     if (key === 'car' || key === 'setup') return Object.keys(value).every(k => value[k] === prev[key]?.[k]);
     if (key === 'stints') return value.length === prev.stints?.length && value.every((s, i) =>

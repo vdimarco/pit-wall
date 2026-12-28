@@ -2,6 +2,7 @@ import { podium, trackMap, telemetry, lapChart, carArt, helmet } from './graphic
 import { CHOICES, chosen, choose, volumeOf, setVolume, engineOff, engineOnlyOnTrack, setEngineOnly } from './sound.js';
 import { longRun } from './longrun.js';
 import { watchVersion, sameRelease } from './reload.js';
+import { timeline, lineup } from './progress.js';
 import { mountStage, playStage, skipStage, stageLive } from './stage.js';
 import { engineRisk, stintPreview } from './risk.js';
 import { recordResult, careerEntry, careerView, careerAction, profileCar } from './career.js';
@@ -183,12 +184,13 @@ function describe(input) {
   return [engine, aero, tyre, input.laps && `${input.laps} laps`, input.mode, input.attack && `Attack ${input.attack}`].filter(Boolean).join(' · ');
 }
 
+const saidOf = (calls = []) => calls.map((c) => `Lap ${c.lap}: ${[c.pit === 'stay' ? 'stay out' : c.pit && `stop for ${state.catalog.tyres[c.pit].name}`, c.mode && `engine ${c.mode}`, c.attack && `attack ${c.attack}`].filter(Boolean).join(', ')}`);
 function detailsOf(input) {
   const { parts, setup } = state.catalog;
   const car = Object.entries(parts).map(([slot, g]) => g.items.find(i => i.id === input.car[slot])?.name).filter(Boolean);
   const tuning = setup.map(s => `${s.label} ${input.setup[s.id]}`);
   const orders = input.stints ? [input.onRain === 'stay' ? 'Stick to plan in rain' : 'Switch for weather', input.onSafety === 'stay' ? 'Stay out under safety car' : 'Pit early under safety car'] : [];
-  return `<p>${esc(car.slice(2).join(' · '))}</p><p>${esc(tuning.join(' · '))}</p>${orders.length ? `<p>${orders.join(' · ')}</p>` : ''}`;
+  return `<p>${esc(car.slice(2).join(' · '))}</p><p>${esc(tuning.join(' · '))}</p>${orders.length ? `<p>${orders.join(' · ')}</p>` : ''}${input.calls ? `<p>${esc(saidOf(input.calls).join(' · '))}</p>` : ''}`;
 }
 
 const dialog = document.createElement('dialog');
@@ -268,8 +270,8 @@ function resultCard() {
   const prev = last?.previous;
   const better = prev && (info.lowerWins ? score < prev.score : score > prev.score);
   const shown = fmt(event, score).split(' ');
-  const pair = [result.trace && '<button data-act="replay">Watch the lap</button>', event === 'quali' && '<button data-act="compare">Compare rivals</button>'].filter(Boolean).join('');
-  return `<section class="lap">
+  const pair = [result.trace && `<button data-act="replay">Watch the ${event === 'race' ? 'race' : 'lap'}</button>`, event === 'quali' && '<button data-act="compare">Compare rivals</button>'].filter(Boolean).join('');
+  return `${replanCard(result)}<section class="lap">
     <div class="note">${last ? better ? 'New personal best' : 'Last run' : 'Your best'}${prev && !out(event, score) && !out(event, prev.score) ? `<b class="num ${better ? 'good' : 'slow'}">${gap(event, score, prev.score)} ${event === 'trap' ? 'km/h' : 's'} ${better ? 'vs previous best' : score === prev.score ? 'equal to your best' : 'off your best'}</b>` : ''}</div>
     <div class="time num" style="--n:${shown[0].length}">${shown[0]}${shown[1] ? ` <small>${shown[1]}</small>` : ''}</div>
     ${result.sectors ? `<div class="sectors num">${result.sectors.map((s, i) => { const was = prev?.result.sectors?.[i]; return `<div class="${was === undefined ? '' : s <= was ? 'up' : 'down'}" style="flex-grow:${s.toFixed(1)}"><span>S${i + 1}</span> <b>${s.toFixed(3)}</b>${was === undefined ? '' : `<span class="small ${s <= was ? 'good' : 'slow'}">${gap(event, s, was)}</span>`}</div>`; }).join('')}</div>` : ''}
@@ -650,40 +652,66 @@ function render() {
 
 const carSpec = (input = draft, tyre = currentTyre()) => ({ car: input.car, setup: input.setup, color: state.player.color, ring: state.catalog.tyres[tyre].color });
 // The televised lap when this device can draw it, the car on the map when it cannot.
-// Every team on this board, out on track with you, nearest first each way. A Hot Lap ends at the real gaps between lap times; a Grand Prix shows them all through the last lap. A Speed Trap has no gaps, so cars run in board order.
+// Every team on this board, with its times through the run, so the replay can rank them at every moment.
+// The nearest at the flag get a car on track.
 async function field(event, r) {
-  try {
-    const { rows } = await api(`board?event=${event}&round=${state.round.number}`, undefined, 2500);
-    const out = (score) => event === 'race' && score >= 90000; // did not finish
-    const mine = r.score; if (mine === undefined || out(mine)) return null;
-    const me = rows.findIndex((q) => q.you); const level = rows[me]?.score === mine; // equal scores keep the order of the board
-    const up = (q) => (level ? rows.indexOf(q) < me : state.events[event].lowerWins ? q.score < mine : q.score > mine);
-    const list = rows.filter((q) => !q.you && !out(q.score)).map((q) => ({ team: q.team, color: q.color, behind: !up(q), off: Math.abs(q.score - mine), ...(event === 'trap' ? { note: q.score.toFixed(1) } : { over: q.score - mine }), ...(event === 'race' && { fixed: true }) }));
-    const gone = event === 'race' ? rows.filter((q) => out(q.score)).slice(0, 6) : [];
-    const near = list.sort((x, y) => x.off - y.off).slice(0, 23 - gone.length);
-    const ups = (l) => l.filter((q) => !q.behind).length;
-    near.first = ups(list) - ups(near); // teams ahead that don't fit in the list
-    near.last = list.length - near.length - near.first;
-    near.out = gone.map(({ team, color }) => ({ team, color }));
-    return near;
-  } catch { return null; }
+  const mine = timeline(event, r);
+  if (!mine) return {};
+  const laps = event === 'race' ? state.round.laps : 1;
+  let rows = [];
+  try { ({ rows } = await api(`board?event=${event}&round=${state.round.number}&live=1`, undefined, 4000)); }
+  catch { toast('Rivals could not be loaded for this replay.', true); }
+  const at = rows.findIndex((q) => q.you); const level = rows[at]?.score === r.score; // equal scores keep the order of the board
+  const up = (q) => (level ? rows.indexOf(q) < at : state.events[event].lowerWins ? q.score < r.score : q.score > r.score);
+  const list = rows.filter((q) => !q.you).map((q) => ({ team: q.team, color: q.color, behind: !up(q), off: Math.abs(q.score - r.score), fixed: event === 'race', over: event === 'trap' ? undefined : q.score - r.score,
+    line: q.line ?? { at: [0, laps], t: [0, q.score] } }));
+  const order = (line) => Object.assign(lineup(event, line, list, laps), { mine: line });
+  return { rivals: [...list].sort((x, y) => x.off - y.off).slice(0, 23), live: order(mine), order };
 }
 async function watch(event, r) {
   if (!r?.trace) return;
   ui.live = true;
+  ui.replan = null;
   render();
   scrollTo(0, 0);
   try {
-    const rivals = await field(event, r);
-    await playStage({ rivals, map: state.round.track.path, trace: r.trace, gears: r.gears,
-      seconds: event === 'quali' ? r.score : r.laps?.at(-1) ?? null, sectors: r.sectors,
-      team: (event === 'race' ? 'Final lap · ' : '') + state.player.team, color: state.player.color });
+    const { rivals = [], live, order } = await field(event, r);
+    const green = r.laps?.findLast((t, i) => !r.neutral?.[i]) ?? r.laps?.at(-1);
+    const opts = { rivals, live, map: state.round.track.path, trace: r.trace, gears: r.gears,
+      seconds: event === 'quali' ? r.score : green ?? null, sectors: r.sectors, team: state.player.team, color: state.player.color };
+    if (event === 'race' && live) {
+      const input = latest().input;
+      opts.race = { result: r, input, tyres: state.catalog.tyres, calls: [...input.calls ?? []], async call(call) {
+        const calls = [...this.calls.filter((c) => c.lap < call.lap), { ...this.calls.find((c) => c.lap === call.lap), ...call }];
+        const { result, scored } = await api('replan', { ...input, round: state.round.number, grid: r.grid, ran: { score: r.score, calls: input.calls }, calls });
+        Object.assign(this, { calls, result, base: live.mine });
+        opts.live = order(timeline('race', result));
+        const places = opts.live.order(state.round.laps);
+        ui.replan = { result, calls, input, scored, place: places.findIndex((q) => q.me) + 1, was: live.order(state.round.laps).findIndex((q) => q.me) + 1 };
+      } };
+    }
+    await playStage(opts);
   } catch { toast('Replay unavailable. Your result is saved.', true); }
   finally {
     ui.live = false;
     ui.before = null;
     render();
   }
+}
+
+// What your calls during the replay would have done, and the way to make them count.
+function replanCard(base) {
+  const plan = ui.replan;
+  if (!plan || ui.event !== 'race') return '';
+  const { result, place, was, calls } = plan;
+  const left = state.events.race.left;
+  const said = saidOf(calls);
+  const faster = !result.dnf && (base.dnf || result.score < base.score);
+  return `<section class="lap replan"><div class="note">With your calls<b class="${faster ? 'good' : 'slow'}">${result.dnf ? 'You would not finish' : base.dnf ? 'You would finish' : `${gap('race', result.score, base.score)} s`}</b></div>
+    <div class="time num" style="--n:${fmt('race', result.score).length}">${fmt('race', result.score)}</div>
+    <p>${result.dnf ? '' : `P${place} instead of ${base.dnf ? 'retiring' : `P${was}`}. `}This was a trial and doesn't count.</p>
+    <ul class="small muted">${said.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
+    ${plan.scored ? `<button class="primary wide" data-act="racePlan" ${left ? '' : 'disabled'}>Race this plan <small>${left ? `uses 1 of ${left} runs` : 'no runs left'}</small></button>` : '<p class="small muted">From the next race day you can race a plan like this for points.</p>'}</section>`;
 }
 
 function joinView() {
@@ -784,8 +812,9 @@ async function ready() {
     <button data-act="repeat">Run anyway</button>`);
 }
 
-async function send(repeat = false) {
+async function send(repeat = false, plan = null) {
   const event = ui.event;
+  ui.replan = null;
   ui.before = { event, place: state.events[event].place, best: state.events[event].best };
   ui.busy = true;
   ui.debrief = true;
@@ -794,7 +823,7 @@ async function send(repeat = false) {
   scrollTo(0, 0);
   try {
     let previous = state.events[event].best;
-    const body = runInput(event, draft);
+    const body = plan ?? runInput(event, draft);
     const out = await api('run', body);
     const info = state.events[event];
     info.left = out.left;
@@ -946,6 +975,7 @@ const actions = {
     return playback;
   },
   replay: () => watch(ui.event, latestResult()),
+  racePlan: () => ui.replan && send(false, { event: 'race', round: draft.round, ...structuredClone(ui.replan.input), calls: ui.replan.calls }),
 };
 
 document.addEventListener('click', async (e) => {
@@ -1039,10 +1069,12 @@ async function boot() {
   }
 }
 // this number and --screens in style.css change together
-if (sameRelease('11')) boot();
+if (sameRelease('12')) boot();
 
 watchVersion({
   safe: () => !locked() && !dialog.open && !stageLive() && !document.activeElement?.matches('input[type=text], select'),
+  must: () => ui.command || ui.busy || ui.submitting,
+  notice: () => toast('A new version is ready. The game will update itself within a minute.'),
   before: () => sessionStorage.setItem('pw-ui', JSON.stringify({ tab: ui.tab, event: ui.event, board: ui.board, scope: ui.scope, when: ui.when })),
 });
 

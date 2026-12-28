@@ -1,6 +1,6 @@
 /* The circuit is the screen. Each one lends its own dark colour to the page; the garage takes the team's.
    This file holds the parts every screen shares, ui.css the screens. */
-:root { --screens: 11; --top:env(safe-area-inset-top, 0px); --livery:#ff5a36; --accent:#ff5a36; --dark:#1f0b06; --deep:#33120b; --ink:#25101f;
+:root { --screens: 12; --top:env(safe-area-inset-top, 0px); --livery:#ff5a36; --accent:#ff5a36; --dark:#1f0b06; --deep:#33120b; --ink:#25101f;
   --bg:var(--ink); --raise:color-mix(in srgb, #fff 9%, var(--bg)); --line:color-mix(in srgb, #fff 20%, var(--bg)); --mine:color-mix(in srgb, var(--accent) 24%, var(--bg)); --text:#fff4e6; --muted:color-mix(in srgb, #fff4e6 78%, var(--bg)); --good:#3fdc86; --slow:#ffd23f; --bad:#ff6b79; --best:#c58bff;
   --display: "Barlow Condensed", sans-serif;
   --figures: "Barlow Semi Condensed", "Avenir Next Condensed", "Roboto Condensed", "sans-serif-condensed", "Arial Narrow", system-ui, sans-serif;

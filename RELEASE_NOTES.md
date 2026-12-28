@@ -6,12 +6,16 @@ Open pages update themselves. If yours looks old, reload it once.
 
 ## Latest update: a whole new look
 
+- **The order changes as you watch.** The replay list is ranked from real times at every moment, and cars pass each other on track to match.
+- **Grand Prix replays show the whole race.** Every lap from the grid to the flag, with your tyres, wear, lap times, gaps, stops and the weather as they happen.
+- **Change strategy mid-race.** Tap Strategy during a Grand Prix replay to call a stop, switch tyres, or change the engine mode or attack level, and watch the rest of the race change. Trials are free and don't count. From the next race day you can race the new plan for points.
 - **Every race is a poster.** The circuit fills your screen, with your own car on the start straight, and lends its colours to the page.
 - **Your garage wears your colour.** The Car, Setup and sign-up screens are painted for your team.
 - **Setup is a mixing desk.** Seven faders side by side, with an arrow over each one your driver wants moved.
 - **Choose parts side by side.** Pick a slot, compare the options and see the price change, with no scrolling.
 - **Your numbers sit over the main button** on every screen: position, gap, best, budget and runs left.
 - **Your lap time is the headline** after a run, with the sectors and the radio under it. Tap the arrow beside the events for the full story of a race.
+- **Updates reach everyone.** An open page now updates within about a minute and a half of a release, even with a menu or replay open. It waits only for a run being sent or a live Race Command.
 - **Standings show the gaps.** The shorter a team's bar, the further behind it is.
 - **More life on track.** Cars lift sand at Qasr Sands and smoke their tyres under hard braking.
 - **Lakes and the sea mirror their banks** on computers, and a low sun throws beams through the trees.

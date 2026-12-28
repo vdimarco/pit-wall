@@ -37,6 +37,26 @@ export function spread(field, lap, length, time) {
   return out;
 }
 
+// The same, but following the live order: every car sits at its gap of this moment, a car length clear of the next.
+export function follow(field, leads, lap, length, time) {
+  const player = lap.distance(time);
+  const metres = (q) => {
+    const t = time + (leads.get(q.team) ?? 0);
+    const laps = Math.floor(t / lap.total);
+    return lap.distance(t - laps * lap.total) + laps * length - player;
+  };
+  const rank = [...leads.keys()]; // best first
+  const sorted = field.map((q) => [q, leads.get(q.team) ?? 0, metres(q)]).sort((a, b) => b[1] - a[1] || rank.indexOf(a[0].team) - rank.indexOf(b[0].team));
+  const split = sorted.findIndex(([q, lead]) => lead < 0 || (lead === 0 && q.team.behind));
+  const out = new Map();
+  const cut = split < 0 ? sorted.length : split;
+  let edge = 0;
+  for (const [q, , m] of sorted.slice(0, cut).reverse()) out.set(q, edge = Math.max(m, edge + 8.5));
+  edge = 0;
+  for (const [q, , m] of sorted.slice(cut)) out.set(q, edge = Math.min(m, edge - 8.5));
+  return out;
+}
+
 export function positions(field, gaps, length, share, fraction) {
   return field.map((q) => ({
     index: q.index, team: q.team, slot: q.slot, lead: leadOf(q, fraction),
@@ -44,20 +64,25 @@ export function positions(field, gaps, length, share, fraction) {
   }));
 }
 
-export function mapReplay({ trace, seconds, rivals }, length) {
+export function mapReplay({ trace, seconds, rivals, live }, length) {
   const lap = lapClock(trace, length, seconds);
   const field = fieldOf(rivals);
-  const duration = 12;
+  const laps = live?.laps ?? 1;
+  const duration = laps > 1 ? laps * 2.6 : 12;
   return {
     length: duration,
-    atShare: (share) => duration * lap.time(share * length) / lap.total,
+    // `whole` is how much of the replay has been driven, as in a frame
+    atShare: (whole) => (laps > 1 ? whole * duration : duration * lap.time(whole * length) / lap.total),
     frame(sec) {
       const fraction = Math.min(1, sec / duration);
-      const t = lap.total * fraction;
+      const run = fraction * laps;
+      const on = Math.min(laps - 1, Math.floor(run));
+      const t = lap.total * (laps > 1 ? run - on : fraction);
       const s = lap.distance(t);
       const share = fraction === 1 ? 1 : s / length;
-      const gaps = spread(field, lap, length, t);
-      return { lap: t, speed: lap.speed(s) * 3.6, share, done: fraction === 1,
+      const progress = laps > 1 ? run : share;
+      const gaps = live ? follow(field, live.leads(progress), lap, length, t) : spread(field, lap, length, t);
+      return { lap: t, speed: lap.speed(s) * 3.6, share, progress, whole: progress / laps, done: fraction === 1,
         field: positions(field, gaps, length, share, fraction) };
     },
   };

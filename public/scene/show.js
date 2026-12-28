@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { buildCar } from './car.js';
 import { buildCircuit, lapClock } from './circuit.js';
-import { fieldOf, positions, spread } from './replay.js';
+import { fieldOf, follow, positions, spread } from './replay.js';
 import { PLACES, WET, gradeOf } from './place.js';
 import { buildSky } from './sky.js';
 import { shapeLand, buildLand, buildWater } from './land.js';
@@ -95,8 +95,16 @@ export function createShow(canvas, { tier = tierFor() } = {}) {
   // The field runs in one line on the racing line, the way cars do at speed. It leaves the start in grid order,
   // two by two, and closes up or stretches out until every car crosses the line at its real gap to you.
   let commandGaps, offsets;
+  // In a replay the order changes as it did in the run. A car that gains or loses a place slides to its new
+  // spot over about a second, on its own side of the road, so nobody drives through anybody.
+  let live = null; let flow = new Map();
+  function race(p, t, dt, cut) {
+    const goal = follow(field, live.leads(p), lap, world.c.length, t); const u = cut ? 1 : 1 - Math.exp(-dt / 0.45);
+    if (cut) flow = new Map();
+    for (const q of field) { const to = goal.get(q); const had = flow.get(q); const at = had ? had.at + (to - had.at) * u : to; const move = to - at; const side = Math.sign(move) * smooth(0.8, 4, Math.abs(move)); flow.set(q, { at, lane: had ? had.lane + (side - had.lane) * (1 - Math.exp(-dt / 0.2)) : 0, gone: live.gone(q.team, p) }); }
+  }
   const gapsAt = (t) => {
-    if (!commandGaps) return spread(field, lap, world.c.length, t);
+    if (!commandGaps) return live && flow.size ? new Map([...flow].map(([q, v]) => [q, v.at])) : spread(field, lap, world.c.length, t);
     // Allow rivals to pull alongside. Separate bunched cars on the same
     // side of the road, without changing the timing tower's intervals.
     if (offsets) return offsets;
@@ -124,6 +132,9 @@ export function createShow(canvas, { tier = tierFor() } = {}) {
     let lane = (q.slot % 2 ? -1.9 : 1.9) * settled(Math.max(0, lap.distance(time)));
     if (commandGaps) {
       lane = 3 * (1 - smooth(9, 30, Math.abs(lead)));
+    } else if (live && flow.has(q)) {
+      const near = 1 - smooth(5, 8, Math.abs(lead)); // alongside you: keep to the outside
+      lane = 2.6 * flow.get(q).lane * (1 - near) + 3 * near;
     }
     return onRoad(s, lane);
   };
@@ -131,7 +142,7 @@ export function createShow(canvas, { tier = tierFor() } = {}) {
   // the cars the camera can see, or whose shadow it might; the onboard view also needs the ones in its mirrors
   const ahead = new THREE.Vector3(); let looksBack = false;
   function inShot(k) { const dx = k.x - eye.x; const dz = k.z - eye.z; if (Math.hypot(dx, dz) > SEEN) return false; if (looksBack) return true; ahead.copy(aim).sub(eye).setY(0).normalize(); const far = dx * ahead.x + dz * ahead.z; const off = Math.abs(dx * ahead.z - dz * ahead.x); return far > -14 && off < Math.max(0, far) * Math.tan((camera.fov / 2) / deg) * Math.max(1, camera.aspect) * 1.15 + 14; }
-  function putOthers(t, time, gaps) { const rest = []; for (const q of field) { const k = otherAt(q, t, gaps); const o = q.model; if (o) { o.root.position.set(k.x, k.y + 0.012, k.z); o.root.rotation.set(0, k.yaw, k.climb, 'YXZ'); o.pose({ ...k.pose, time: time + q.slot }); o.root.updateMatrixWorld(true); } else if (inShot(k)) rest.push({ matrix: new THREE.Matrix4().compose(new THREE.Vector3(k.x, k.y + 0.012, k.z), turn.setFromEuler(tilt.set(0, k.yaw, k.climb, 'YXZ')), one), color: q.team.color }); } if (pack) { pack.put(rest); pack.shade.count = rest.length; rest.forEach((q, i) => pack.shade.setMatrixAt(i, q.matrix.clone().multiply(low))); pack.shade.instanceMatrix.needsUpdate = true; } }
+  function putOthers(t, time, gaps) { const rest = []; for (const q of field) { const o = q.model; if (live && !commandGaps && flow.get(q)?.gone) { if (o) o.root.visible = false; continue; } const k = otherAt(q, t, gaps); if (o) { o.root.position.set(k.x, k.y + 0.012, k.z); o.root.rotation.set(0, k.yaw, k.climb, 'YXZ'); o.pose({ ...k.pose, time: time + q.slot }); o.root.updateMatrixWorld(true); } else if (inShot(k)) rest.push({ matrix: new THREE.Matrix4().compose(new THREE.Vector3(k.x, k.y + 0.012, k.z), turn.setFromEuler(tilt.set(0, k.yaw, k.climb, 'YXZ')), one), color: q.team.color }); } if (pack) { pack.put(rest); pack.shade.count = rest.length; rest.forEach((q, i) => pack.shade.setMatrixAt(i, q.matrix.clone().multiply(low))); pack.shade.instanceMatrix.needsUpdate = true; } }
   const low = new THREE.Matrix4().makeTranslation(-0.05, 0.006, 0);
   // the wet road shows the world from under it: the scene drawn once more from a camera flipped through the road
   const nrm = new THREE.Vector3(); const spot = new THREE.Vector3(); const tip = new THREE.Vector3();
@@ -170,6 +181,14 @@ export function createShow(canvas, { tier = tierFor() } = {}) {
     pod: () => (k) => { local(k, -0.62, 1.2, 0, eye); local(k, 14, 0.25, 0, aim); return camera.aspect < 1 ? 62 : 74; },
     nose: () => (k) => { local(k, 3.4, 0.75, 1.9, eye); local(k, -0.6, 0.55, 0, aim); return 46; },
   };
+  // A Grand Prix: one shot for every lap, from the grid to the flag. Each runs at real speed; the cuts skip the rest.
+  function directRace(laps) {
+    const { c } = world; const L = c.length; const end = lap.total; const bends = c.corners.map((s) => ({ s, k: c.at(s).curv, t: lap.time(s) })).filter((b) => b.t > 6 && b.t < end - 6).sort((a, b) => Math.abs(b.k) - Math.abs(a.k)).slice(0, 7).sort((a, b) => a.t - b.t);
+    const styles = ['long', 'chase', 'heli', 'pod', 'low', 'chase', 'wheel']; const list = [{ kind: 'drop', s: 0, side: -1, from: 0, to: 4.6, lap: 1 }]; const seen = new Map();
+    for (let n = 2; n < laps; n++) { const kind = styles[(n - 2) % styles.length]; const b = bends[((n - 2) * 3) % bends.length] ?? { s: L / 2, k: 1, t: end / 2 }; const key = kind + b.s; const known = seen.get(key); const q = { kind, s: b.s, side: -Math.sign(b.k) || 1, from: b.t - 1.5, to: b.t + 1.2, lap: n }; if (known) q.cam = known; list.push(q); if (!known) { q.cam = ['long', 'low'].includes(kind) ? placed(q) : CAMS[kind](q.s, q.side); seen.set(key, q.cam); } }
+    list.push({ kind: 'nose', s: 0, side: 1, from: end - 6.4, to: end - 3.6, lap: laps }, { kind: 'long', end: true, s: L - 125, side: -1, from: end - 3.6, to: end, lap: laps });
+    let at = 0; for (const q of list) { q.cam ??= q.kind === 'long' ? placed(q) : CAMS[q.kind](q.s, q.side); q.at = at; at += q.to - q.from; } shots = list; shots.total = at;
+  }
   function direct() { // about half a minute: the best corners at real speed, the line at the end
     const { c } = world; const L = c.length; const end = lap.total; const bends = c.corners.map((s) => ({ s, k: c.at(s).curv, t: lap.time(s) })).filter((b) => b.t > 9 && b.t < end - 9);
     const tight = [...bends].sort((a, b) => Math.abs(b.k) - Math.abs(a.k)); const picked = []; for (const b of tight) if (picked.length < 6 && picked.every((q) => Math.abs(q.t - b.t) > 7)) picked.push(b); picked.sort((a, b) => a.t - b.t);
@@ -188,7 +207,7 @@ export function createShow(canvas, { tier = tierFor() } = {}) {
     const read = (a, s) => { const f = c.wrap(s) / step; const i = Math.floor(f) % n; return a[i] + (a[(i + 1) % n] - a[i]) * (f - Math.floor(f)); };
     return { at: (s) => ({ v: read(v, s), accel: read(accel, s), side: read(side, s), curv: read(curv, s) }) };
   }
-  function setLap({ trace, seconds }) { commandGaps = null; world.grass?.forget(); lap = lapClock(trace, world.c.length, seconds); ride = smoothRide(lap, world.c); direct(); lastShot = null; }
+  function setLap({ trace, seconds, live: order = null }) { live = order; flow = new Map(); commandGaps = null; world.grass?.forget(); lap = lapClock(trace, world.c.length, seconds); ride = smoothRide(lap, world.c); if (live?.laps > 1) directRace(live.laps); else direct(); lastShot = null; }
 
   // ---- one frame of the show; sec is show time, dt the step since the last frame ----
   // Continuous onboard or chase coverage. Refresh nearby scenery in short
@@ -196,6 +215,7 @@ export function createShow(canvas, { tier = tierFor() } = {}) {
   function commandFrame({ lap: clock, t, gaps }, kind, dt) {
     commandGaps = gaps;
     offsets = null;
+    live = null;
     if (lap !== clock || shots[0]?.kind !== kind) {
       lap = clock;
       ride = smoothRide(lap, world.c);
@@ -210,13 +230,13 @@ export function createShow(canvas, { tier = tierFor() } = {}) {
     frame(t, dt);
   }
   function frame(sec, dt = 1 / 60) {
-    if (!lap || !car) return null; onTrack(); if (!others) makeOthers(); for (const o of [...others, ...(pack ? [pack] : [])]) { if (o.root.parent !== world.scene) world.scene.add(o.root); o.root.visible = true; } const at = clamp(sec, 0, shots.total - 1e-4); const shot = shots.findLast((q) => q.at <= at) ?? shots[0]; const t = shot.from + at - shot.at; const cut = shot !== lastShot; lastShot = shot;
+    if (!lap || !car) return null; onTrack(); if (!others) makeOthers(); for (const o of [...others, ...(pack ? [pack] : [])]) { if (o.root.parent !== world.scene) world.scene.add(o.root); o.root.visible = true; } const at = clamp(sec, 0, shots.total - 1e-4); const shot = shots.findLast((q) => q.at <= at) ?? shots[0]; const t = shot.from + at - shot.at; const cut = shot !== lastShot; lastShot = shot; const p = sec >= shots.total ? live?.laps ?? 1 : shot.lap ? shot.lap - 1 + t / lap.total : lap.distance(t) / world.c.length; if (live) race(p, t, dt, cut);
     const aimAt = (time) => { const k = { ...carAt(time), t: time }; putCar(k, sec); const fov = shot.cam(k); camera.fov = fov; camera.near = CLOSE[shot.kind] ?? 1.3; camera.position.copy(eye); camera.up.set(0, 1, 0); camera.lookAt(aim); camera.updateProjectionMatrix(); camera.updateMatrixWorld(true); return k; };
     if (cut) { film.cut(); if (world.water) world.water.uMirOn.value = 0; was.identity(); const pts = []; let far = 170; for (let i = 0; i < 4; i++) { const k = { ...carAt(shot.from + ((shot.to - shot.from) * i) / 3), t: shot.from + ((shot.to - shot.from) * i) / 3 }; const lens = shot.cam(k); pts.push(eye.clone()); far = Math.max(far, clamp((170 * 26) / lens, 170, tier === 'desk' ? 1000 : 380)); } world.near(pts, far); if (shot.kind === 'heli') world.far(); if (world.grass) { const n = shot.kind === 'drop' || shot.kind === 'wheel' || shot.kind === 'chase' || shot.kind === 'pod' || shot.kind === 'nose' ? 10 : 4; const eyes = Array.from({ length: n }, (_, i) => { const at2 = shot.from + ((shot.to - shot.from) * i) / (n - 1); shot.cam({ ...carAt(at2), t: at2 }); return eye.clone(); }); const a = carAt(shot.from).s; const b = carAt(shot.to).s; world.grass.plant(shot, eyes, Math.min(a, b), Math.max(a, b), clamp(far * 0.28, 48, 110)); } } const k = aimAt(t); world.follow(car.root.position); world.tick(sec); if (world.air) { world.air.tick(sec, camera.position); world.air.mist.visible = true; world.air.spray(t, [(age) => carAt(Math.max(0, t - age)), ...others.map((o) => (age) => otherAt(o.of, t - age))], Math.floor(sec * 4) % 2 === 0 ? 1 : 0); } if (world.dust) { world.dust.mesh.visible = true; world.dust.tick(t, [(age) => carAt(Math.max(0, t - age)), ...others.map((o) => (age) => otherAt(o.of, t - age))]); } world.sparks?.tick(t, [(age) => carAt(Math.max(0, t - age)), ...others.map((o) => (age) => otherAt(o.of, t - age))]); const spreadNow = gapsAt(t); looksBack = shot.kind === 'pod'; putOthers(t, sec, spreadNow); drawRear(k, shot.kind === 'pod'); drawMirror(k); drawPool(); renderer.info.reset();
     if (cut) was.copy(car.root.matrixWorld); move.copy(was).multiply(car.root.matrixWorld.clone().invert()); film.render(world.scene, camera, { carMove: move, shutter: Math.min(shot.kind === 'poster' ? 12 : 1, 0.013 / dt), weather: world.weather, time: sec, focus: eye.distanceTo(aim), open: OPEN[shot.kind] ?? 0 }); was.copy(car.root.matrixWorld);
     const done = sec >= shots.total;
     const share = done ? 1 : k.s / world.c.length;
-    return { lap: t, s: k.s, speed: k.v * 3.6, share, shot: shot.kind, cut,
+    return { lap: t, s: k.s, speed: k.v * 3.6, share, progress: p, whole: p / (live?.laps ?? 1), shot: shot.kind, cut,
       field: positions(field, spreadNow, world.c.length, share, done ? 1 : t / lap.total), done };
   }
   // ---- the garage: the car alone under soft lights ----
@@ -250,12 +270,12 @@ export function createShow(canvas, { tier = tierFor() } = {}) {
   let cruise = null;
   function poster(sec, step) {
     if (cruise?.world !== world) cruise = { world, lap: lapClock(Array(240).fill(285), world.c.length) };
-    if (lap !== cruise.lap) { commandGaps = null; world.grass?.forget(); lap = cruise.lap; ride = smoothRide(lap, world.c); shots = [{ kind: 'poster', at: 0, from: 2.3, to: 4.4, cam: CAMS.poster() }]; shots.total = 2.1; lastShot = null; }
+    if (lap !== cruise.lap) { live = null; commandGaps = null; world.grass?.forget(); lap = cruise.lap; ride = smoothRide(lap, world.c); shots = [{ kind: 'poster', at: 0, from: 2.3, to: 4.4, cam: CAMS.poster() }]; shots.total = 2.1; lastShot = null; }
     const pace = Math.exp(-sec / 14); return frame(0.1 + 1.7 * (1 - pace), Math.max(1e-4, (step * 1.7 * pace) / 14));
   }
   const half = new THREE.Vector2();
   function resize(w, h, ratio = Math.min(devicePixelRatio || 1, T.ratio)) { renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); film.resize(); renderer.getDrawingBufferSize(half); mirror.target.setSize(Math.max(4, half.x >> 1), Math.max(4, half.y >> 1)); pool?.target.setSize(Math.max(4, half.x >> 1), Math.max(4, half.y >> 1)); lastShot = null; }
-  return { setWorld, setCar, setRivals, setLap, commandFrame, frame, poster, garage, resize, renderer, get length() { return shots.total ?? 0; }, get shots() { return shots; }, dispose() {
+  return { setWorld, setCar, setRivals, setLap, setOrder: (order) => { live = order; }, commandFrame, frame, poster, garage, resize, renderer, get length() { return shots.total ?? 0; }, get shots() { return shots; }, dispose() {
     dropWorld();
     car?.root.removeFromParent();
     if (bay) { disposeScenery(bay.scene); bay.env.dispose(); bay.key.shadow.dispose(); }

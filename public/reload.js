@@ -11,10 +11,13 @@ export function sameRelease(wanted) {
   return false;
 }
 
-// Reloads the page by itself when a new version of the game is live.
-export function watchVersion({ safe, before }) {
+// Reloads the page by itself when a new version of the game is live: at once when nothing is open,
+// and after a minute whatever is open. Only `must` (work that would be lost) can hold it longer.
+export const GRACE = 55_000; // checks come every 20 s, so the third one after the news
+export function watchVersion({ safe, must, notice, before }) {
   let mine;
-  let stale = false;
+  let stale = 0;
+  let told = false;
   async function check() {
     if (document.hidden) return;
     try {
@@ -23,9 +26,13 @@ export function watchVersion({ safe, before }) {
         if (!res.ok) return;
         const { version } = await res.json();
         mine ??= version;
-        stale = version !== mine;
+        if (version !== mine) stale = Date.now();
       }
-      if (stale && safe()) { before(); location.reload(); }
+      if (!stale || must()) return;
+      if (safe() || Date.now() - stale >= GRACE) {
+        try { before(); } catch { /* storage blocked: reload anyway */ }
+        location.reload();
+      } else if (!told) { told = true; notice(); }
     } catch { /* offline: try again next time */ }
   }
   check();

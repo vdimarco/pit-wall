@@ -13,6 +13,7 @@ export async function route(game, { method, path, query, token, body, ip }) {
     else if (key === 'GET /api/state') out = await game.state(token, query);
     else if (key === 'POST /api/run') out = await game.run(token, body);
     else if (key === 'POST /api/command') out = await game.command(token, body);
+    else if (key === 'POST /api/replan') out = await game.replan(token, body);
     else if (key === 'GET /api/telemetry') out = await game.telemetry(token, query);
     else if (key === 'GET /api/board') out = await game.board(token, query);
     else if (key === 'GET /api/season') out = await game.season(token, query);

@@ -9,7 +9,10 @@ export function cleanInput(event, body) {
   if (event === 'long') return { ...input, compound: tyre(body.compound), laps: body.laps, attack: body.attack };
   if (event !== 'race') return { ...input, compound: tyre(body.compound) };
   const stints = Array.isArray(body.stints) ? body.stints.slice(0, 5) : [];
-  return { ...input, stints: stints.map((s) => ({ compound: tyre(s?.compound), laps: s?.laps })), attack: body.attack,
+  const calls = (Array.isArray(body.calls) ? body.calls.slice(0, 16) : []).map((c) => ({ lap: c?.lap,
+    ...(c?.pit !== undefined && { pit: c.pit === 'stay' ? 'stay' : tyre(c.pit) }), ...(['save', 'normal', 'push'].includes(c?.mode) && { mode: c.mode }),
+    ...(c?.attack !== undefined && { attack: c.attack }) }));
+  return { ...input, ...(calls.length && { calls }), stints: stints.map((s) => ({ compound: tyre(s?.compound), laps: s?.laps })), attack: body.attack,
     mode: ['save', 'push'].includes(body.mode) ? body.mode : 'normal',
     onRain: body.onRain === 'stay' ? 'stay' : 'switch',
     onSafety: body.onSafety === 'stay' ? 'stay' : 'pit' };
