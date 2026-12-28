@@ -1,5 +1,5 @@
 /* A pit wall timing screen: hairlines, condensed figures, orange only for what you press. */
-:root { --screens: 9; --bg:#0a0c10; --raise:#12161d; --line:#262c37; --text:#f3f5f8; --muted:#9ba5b6; --accent:#ff5a36; --mine:#2a1610; --good:#3fdc86; --slow:#ffd23f; --bad:#ff6b79; --best:#c58bff;
+:root { --screens: 10; --bg:#0a0c10; --raise:#12161d; --line:#262c37; --text:#f3f5f8; --muted:#9ba5b6; --accent:#ff5a36; --mine:#2a1610; --good:#3fdc86; --slow:#ffd23f; --bad:#ff6b79; --best:#c58bff;
   --display: "Barlow Condensed", sans-serif;
   --figures: "Barlow Semi Condensed", "Avenir Next Condensed", "Roboto Condensed", "sans-serif-condensed", "Arial Narrow", system-ui, sans-serif;
   --top: env(safe-area-inset-top, 0px); --foot: calc(107px + env(safe-area-inset-bottom, 0px)); --head: calc(121px + var(--top)); }
@@ -91,7 +91,8 @@ table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 14px
 .tv-speed { display: flex; align-items: baseline; gap: 4px; padding: 5px 10px; min-width: 104px; border-left: 1px solid #ffffff1f; } .tv-speed b { font-size: 18px; } .tv-speed span { font-size: 11px; color: var(--muted); } .tv-speed em { font-style: normal; font-weight: 800; margin-left: auto; color: var(--accent); }
 .tv-sectors { grid-column: 2 / 5; display: flex; border-top: 1px solid #ffffff1f; } .tv-sectors:empty { display: none; } .tv-sectors span { flex: 1; padding: 3px 10px; font-size: 12px; color: var(--muted); white-space: nowrap; } .tv-sectors .set { color: var(--text); }
 /* rows shrink to fit every team; on a very short screen they run on into a second column */
-.tv-board { position: absolute; left: 12px; top: 12px; margin: 0; padding: 0; list-style: none; width: 158px; --room: calc(100cqh - 112px); --row: clamp(13px, calc(var(--room) / var(--n)), 17px); height: calc(var(--row) * var(--n)); max-height: max(var(--room), 52px); columns: 158px; column-gap: 2px; column-fill: auto; font: calc(var(--row) * .65)/var(--row) system-ui, sans-serif; }
+.tv-board { position: absolute; left: 12px; top: 12px; margin: 0; padding: 0; list-style: none; width: 158px; --room: calc(100cqh - 112px); --row: clamp(13px, calc(var(--room) / var(--n)), 17px); height: calc(var(--row) * var(--n)); max-height: max(var(--room), 52px); columns: 158px; column-gap: 2px; column-fill: auto; font: calc(var(--row) * .76)/var(--row) var(--figures); }
+.tv-board .out b, .tv-board .out em { color: var(--muted); } .tv-board .more b { padding-left: 25px; color: var(--muted); font-weight: 500; }
 .tv-board li { display: flex; align-items: center; gap: 5px; padding: 0 6px 0 0; height: var(--row); break-inside: avoid; background: #0b0d12c9; } .tv-board li.me { background: #3a3d45e6; } .tv-board span { width: 17px; text-align: right; color: var(--muted); } .tv-board i { width: 3px; height: 70%; } .tv-board b { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .tv-board em { font-style: normal; color: var(--muted); font-variant-numeric: tabular-nums; }
 .tv-map { position: absolute; right: 10px; top: 62px; width: 96px; height: 96px; }
 

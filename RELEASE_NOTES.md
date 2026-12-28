@@ -1,10 +1,18 @@
 # Pit Wall release notes
 
-27 December 2026. Play at https://pit-wall-vdimarcos-projects.vercel.app
+28 December 2026. Play at https://pit-wall-vdimarcos-projects.vercel.app
 
 Open pages update themselves. If yours looks old, reload it once.
 
-## Latest update: new screens
+## Latest update: clearer tracks and a fuller running order
+
+- **Tarmac looks like tarmac.** Sunlit road no longer turns the colour of sand in long trackside shots.
+- **A clear view in the desert.** Tall grass no longer hides the cars from the low camera at Qasr Sands.
+- **Retired cars are listed.** The Grand Prix running order shows who is out, and says how many teams don't fit when the board is long.
+- **Setup fits on one normal phone screen**, with far less scrolling on small phones.
+- **Bigger buttons** for changing race and opening your team earnings.
+
+## 27 December: new screens
 
 - **Always in view.** A strip at the top of every screen shows your position, the gap to the next team, your best, your budget and your runs left, with the track, the race and the weather. During a new lap it keeps your old result until the car crosses the line.
 - **The radio takes you there.** Each line from your driver says what to change. Tap it to go straight to that slider, tyre or part.

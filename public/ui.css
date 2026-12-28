@@ -78,7 +78,7 @@ nav button[aria-current=page] .ui-icon { color:var(--accent); }
 #result .sound > button:hover { color:white; background:none; }
 .sound .ui-icon { width:17px; height:17px; }
 #result .lap .time { font:italic 800 clamp(40px,4.5vw,64px)/1 var(--display); letter-spacing:0; }
-.lap .reward { background:none; border:0; padding:0; margin:0; min-height:38px; color:var(--muted); font:600 14px var(--figures); }
+.lap .reward { background:none; border:0; padding:0; margin:0; min-height:44px; color:var(--muted); font:600 14px var(--figures); }
 .lap .reward b { margin:0; }
 .lap .reward .arrow { width:12px; color:inherit; }
 .lap .telemetry-link { color:#9fdeff; border-color:#304559; margin:4px 0 0; }
@@ -111,8 +111,12 @@ nav button[aria-current=page] .ui-icon { color:var(--accent); }
   .title h1 { font-size:clamp(29px,8.8vw,42px); }
   .title { font-size:12px; }
   .hero .turn { margin-top:-3px; }
-  .hero .turn button { min-height:38px; width:38px; }
+  .hero .turn button { min-height:44px; width:44px; }
   .hero .turn .picker { width:auto; }
+  /* All seven sliders should be reachable with little or no scrolling. */
+  #app[data-view=setup] #garage { height:96px; }
+  #app[data-view=setup] .sliders .slide { padding:0; }
+  #app[data-view=setup] .sliders .slide > .row { min-height:0; margin-bottom:-7px; }
   #result .target { margin:10px 0; padding:5px 0; }
   .decisions button { padding:8px 10px; }
   .decisions span { font-size:12px; }
@@ -121,6 +125,7 @@ nav button[aria-current=page] .ui-icon { color:var(--accent); }
   #app[data-view=team] footer { padding-top:0; }
   #app[data-view=team] { --foot:calc(54px + env(safe-area-inset-bottom)); }
 }
+@media (orientation:portrait) and (max-height:740px) { #app[data-view=setup] .garage { display:none; } }
 @media (max-width:380px) {
   .strip .stats b, .strip .stats .pos b { font-size:16px; }
   .strip .stats span { font-size:10px; }

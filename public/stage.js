@@ -137,7 +137,10 @@ function board(rivals, team, color) {
   const up = rivals.filter((r) => !r.behind), down = rivals.filter((r) => r.behind);
   const all = up.reverse().concat({ me: true, team, color }, down);
   const rows = all.map((r, i) => `<li class="${r.me ? 'me' : ''}"><span>${(rivals.first ?? 0) + i + 1}</span><i style="background:${esc(r.color)}"></i><b>${esc(r.team)}</b><em ${r.me ? '' : `data-gap="${rivals.indexOf(r)}"`}>${r.me ? 'you' : esc(r.note ?? '')}</em></li>`).join('');
-  return `<ol class="tv-board" style="--n:${all.length}">${rows}</ol>`;
+  const more = (n, where) => n > 0 ? `<li class="more"><b>${n} more ${where}</b></li>` : '';
+  const out = (rivals.out ?? []).map((r) => `<li class="out"><span>–</span><i style="background:${esc(r.color)}"></i><b>${esc(r.team)}</b><em>out</em></li>`);
+  const extra = out.length + (rivals.first > 0) + (rivals.last > 0);
+  return `<ol class="tv-board" style="--n:${all.length + extra}">${more(rivals.first, 'ahead')}${rows}${more(rivals.last, 'behind')}${out.join('')}</ol>`;
 }
 
 function circuit(map, rivals, color, full) {

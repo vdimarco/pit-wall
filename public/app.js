@@ -633,7 +633,13 @@ async function field(event, r) {
     const me = rows.findIndex((q) => q.you); const level = rows[me]?.score === mine; // equal scores keep the order of the board
     const up = (q) => (level ? rows.indexOf(q) < me : state.events[event].lowerWins ? q.score < mine : q.score > mine);
     const list = rows.filter((q) => !q.you && !out(q.score)).map((q) => ({ team: q.team, color: q.color, behind: !up(q), off: Math.abs(q.score - mine), ...(event === 'trap' ? { note: q.score.toFixed(1) } : { over: q.score - mine }), ...(event === 'race' && { fixed: true }) }));
-    const near = list.sort((x, y) => x.off - y.off).slice(0, 23); const ups = (l) => l.filter((q) => !q.behind).length; near.first = ups(list) - ups(near); return near;
+    const gone = event === 'race' ? rows.filter((q) => out(q.score)).slice(0, 6) : [];
+    const near = list.sort((x, y) => x.off - y.off).slice(0, 23 - gone.length);
+    const ups = (l) => l.filter((q) => !q.behind).length;
+    near.first = ups(list) - ups(near); // teams ahead that don't fit in the list
+    near.last = list.length - near.length - near.first;
+    near.out = gone.map(({ team, color }) => ({ team, color }));
+    return near;
   } catch { return null; }
 }
 async function watch(event, r) {
@@ -1011,7 +1017,7 @@ async function boot() {
   }
 }
 // this number and --screens in style.css change together
-if (sameRelease('9')) boot();
+if (sameRelease('10')) boot();
 
 watchVersion({
   safe: () => !locked() && !dialog.open && !stageLive() && !document.activeElement?.matches('input[type=text], select'),

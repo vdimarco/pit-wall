@@ -131,13 +131,14 @@ export function buildGrass(c, land, place, { back, avoid, verge, rain, count }) 
   };
   const o = new THREE.InstancedMesh(g, m, count); o.receiveShadow = true; o.frustumCulled = false; o.count = 0; const M = new THREE.Matrix4(); const Q = new THREE.Quaternion(); const sown = new Map();
   // eyes: where the camera will be during the shot; s0..s1 is the stretch of road it covers
+  // low: tall desert grass right at the lens would hide the cars
   function sow(eyes, s0, s1, reach) {
-    const list = []; const r = random(Math.round(s0) + 5); const span = s1 - s0 + reach * 2;
+    const list = []; const r = random(Math.round(s0) + 5); const low = place.sand && eyes.some((q) => q.y - c.height(q.x, q.z) < 1.6); const span = s1 - s0 + reach * 2;
     for (let t = 0; t < count * 9 && list.length < count; t++) {
       const s = s0 - reach + r() * span; const side = r() < 0.5 ? -1 : 1; const lim = back[side].at(s); const out = 7.2 + r() * (lim + 12 - 7.2); const edge = verge(c, s, side); if (out < edge + 0.15 || Math.abs(out - lim) < 0.2) continue;
       const p = c.at(s, out * side); let d = 1e9; for (const e of eyes) d = Math.min(d, (e.x - p.x) ** 2 + (e.z - p.z) ** 2); d = Math.sqrt(d); if (d > reach || r() > 1 / (1 + (d / (reach * 0.33)) ** 2)) continue;
       const wild = out > lim; if (wild && avoid(p.x, p.z)) continue; const clump = fbm(p.x / 3.1, p.z / 3.1, 2); if (r() > (place.sand ? smooth(0.62, 0.72, clump) : 0.35 + clump)) continue;
-      const e = smooth(8, 24, out); const y = c.at(s).y * (1 - e) + c.height(p.x, p.z) * e - 0.11; const rim = out < edge + 0.7 || Math.abs(out - lim) < 0.6; const h = wild ? 0.3 + clump * 0.55 : rim ? 0.14 + r() * 0.12 : 0.085 + r() * 0.05;
+      if (d < 16 && low && r() > 0.12) continue; const e = smooth(8, 24, out); const y = c.at(s).y * (1 - e) + c.height(p.x, p.z) * e - 0.11; const rim = out < edge + 0.7 || Math.abs(out - lim) < 0.6; const h = wild ? 0.3 + clump * 0.55 : rim ? 0.14 + r() * 0.12 : 0.085 + r() * 0.05;
       list.push([p.x, y, p.z, r() * 6.28, wild ? 1.1 + r() * 0.6 : 0.85 + r() * 0.5, place.sand ? h * 1.2 + 0.1 : h + 0.03]);
     }
     return list;
