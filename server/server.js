@@ -8,6 +8,12 @@ import { route } from './http.js';
 const PUBLIC = new URL('../public/', import.meta.url);
 const FILES = {
   '/': ['index.html', 'text/html'],
+  '/command.js': ['command.js', 'text/javascript'],
+  '/command.css': ['command.css', 'text/css'],
+  '/career.js': ['career.js', 'text/javascript'],
+  '/career.css': ['career.css', 'text/css'],
+  '/risk.js': ['risk.js', 'text/javascript'],
+  '/telemetry.js': ['telemetry.js', 'text/javascript'],
   '/app.js': ['app.js', 'text/javascript'],
   '/garage.js': ['garage.js', 'text/javascript'],
   '/graphics.js': ['graphics.js', 'text/javascript'],

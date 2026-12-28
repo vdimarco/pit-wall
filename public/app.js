@@ -1,9 +1,11 @@
-import { trackMap, telemetry, lapChart, carArt, helmet } from './graphics.js';
+import { podium, trackMap, telemetry, lapChart, carArt, helmet } from './graphics.js';
 import { CHOICES, chosen, choose, volumeOf, setVolume } from './sound.js';
 import { longRun } from './longrun.js';
 import { watchVersion, sameRelease } from './reload.js';
 import { mountStage, playStage, skipStage, stageLive } from './stage.js';
-import { openGarage, runInput, loadInput, sameRun, shiftLap, addStop, removeStop } from './garage.js';
+import { engineRisk } from './risk.js';
+import { recordResult, careerView, careerAction } from './career.js';
+import { mergeHistory, openGarage, runInput, loadInput, sameRun, shiftLap, addStop, removeStop } from './garage.js';
 
 const $app = document.querySelector('#app');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -94,6 +96,7 @@ async function refresh() {
   if (log?.day !== draft.day || log.team !== draft.team || !Array.isArray(log.runs)) {
     log = { day: draft.day, team: draft.team, runs: [] };
   }
+  log = mergeHistory(log, read('pw-history', true));
   const kept = read('pw-long', true); // migrate the single practice saved by earlier versions
   if (kept?.round === draft.round && kept.team === draft.team && kept.result?.tyres?.length) {
     log.practice ??= {};
@@ -113,7 +116,7 @@ const currentTyre = () => ui.event === 'race' ? draft.stints[0].compound : draft
 const badPlan = () => ui.event === 'race' && !state.round.weather.rain && new Set(draft.stints.map(s => s.compound)).size < 2;
 const grid = () => ui.event === 'race' ? state.round.gp?.grid : undefined;
 const noMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-const locked = () => ui.busy || ui.loading || ui.live || ui.submitting;
+const locked = () => ui.command || ui.busy || ui.loading || ui.live || ui.submitting;
 const logo = '<span class="emblem" aria-hidden="true"><i></i><i></i><i></i></span>';
 const arrow = '<svg class="arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg>';
 
@@ -249,6 +252,8 @@ function resultCard() {
     ${prev && !out(event, score) && !out(event, prev.score) ? `<div class="num ${better ? 'good' : 'slow'}">${gap(event, score, prev.score)} ${event === 'trap' ? 'km/h' : 's'} ${better ? 'vs previous best' : score === prev.score ? 'equal to your best' : 'off your best'}</div>` : ''}
     ${result.dnf ? `<div class="muted small">Did not finish: ${result.laps.length} of ${state.round.laps} laps</div>` : ''}
     ${result.grid ? `<div class="chips"><span class="chip">Started P${result.grid}</span><span class="chip">Engine failure risk ${result.risk}%</span></div>` : ''}
+    ${last?.reward ? `<button class="grid-link reward" data-act="tab" data-id="team">Team earnings <b>${esc(last.reward)}</b>${arrow}</button>` : ''}
+    ${event === 'quali' ? `<button class="grid-link" data-act="compare">Compare AI rivals <b>Telemetry</b>${arrow}</button>` : ''}
     ${event === 'quali' && state.round.gp ? `<button class="grid-link" data-act="grandprix">Grand Prix grid vs AI <b>P${state.round.gp.grid} / ${state.round.gp.of}</b>${arrow}</button>` : ''}
     </section>
     ${radioCard(result.radio)}${logButton()}
@@ -270,6 +275,16 @@ const longPlan = () => `<div class="card"><div class="seg">${[10, 20].map((n) =>
     <p class="small muted">Practice only. It never counts for the standings.</p></div>`;
 
 const SKY = ['dry', 'damp', 'heavy rain'];
+function riskText() {
+  const { weather, day } = state.round;
+  const engine = state.catalog.parts.engine.items.find(i => i.id === draft.car.engine);
+  const { risk, need, hot } = engineRisk(engine, draft.setup.cooling, draft.attack, draft.mode, weather.temp, day);
+  const max = state.catalog.setup.find(s => s.id === 'cooling').max;
+  const advice = !hot ? 'Cooling sufficient' : need > max ? 'Ease off or change engine' : `Raise cooling to ${need}`;
+  return `<b class="${hot ? 'slow' : risk ? '' : 'good'}">${risk}% engine failure risk</b> · ${advice}`;
+}
+const riskPreview = () => `<p class="small risk" data-risk>${riskText()}</p>`;
+
 function raceDayCard() {
   const { gp, gpSoon } = state.round;
   if (!gp) return gpSoon ? '<p class="card small muted">New race rules start with the next races: grid slots from your hot lap, safety cars, changing weather, engine modes and breakdowns.</p>' : '';
@@ -284,7 +299,7 @@ function raceDayCard() {
 }
 const choice = (act, options) => `<div class="seg">${options.map(([id, label]) => `<button data-act="plan" data-key="${act}" data-id="${id}" aria-pressed="${draft[act] === id}">${label}</button>`).join('')}</div>`;
 const gpPlan = () => `<div class="card" id="row-mode"><b>Engine mode</b><div style="margin-top:8px">${choice('mode', [['save', 'Save'], ['normal', 'Normal'], ['push', 'Push']])}</div>
-    <p class="small muted" style="margin-top:6px">Push adds power, heat and risk.${state.round.day >= 361 ? ' For a safe finish, try Kestrel in Save with cooling at 10.' : ''}</p></div>
+    <div aria-live="polite">${riskPreview()}</div><p class="small muted" style="margin-top:6px">Push adds power, heat and risk.${state.round.day >= 361 ? ' For a safe finish, try Kestrel in Save with cooling at 10.' : ''}</p></div>
   <div class="card"><b>If the weather turns</b><div style="margin-top:8px">${choice('onRain', [['switch', 'Box for the right tyre'], ['stay', 'Keep to the plan']])}</div></div>
   <div class="card"><b>If the safety car comes out</b><div style="margin-top:8px">${choice('onSafety', [['pit', 'Take the next stop early'], ['stay', 'Keep to the plan']])}</div>
     <p class="small muted" style="margin-top:6px">A stop costs about 10 s less behind the safety car.</p></div>`;
@@ -301,13 +316,43 @@ const soundPanel = () => `<button data-act="sound" aria-expanded="${!!ui.sound}"
     ${[['off', { name: 'Off', about: 'Silence' }], ...Object.entries(CHOICES[kind])].map(([id, c]) => `<button data-act="sound" data-kind="${kind}" data-id="${id}" aria-pressed="${chosen(kind) === id}"><b>${c.name}</b><span class="small muted">${c.about}</span></button>`).join('')}</div>
     <label class="row small muted">Volume<input type="range" data-volume="${kind}" min="0" max="100" value="${volumeOf(kind)}"></label>`).join('')}</div>` : ''}`;
 
+function commandLink() {
+  if (ui.event !== 'race' || !state.round.gp || ui.live || ui.busy) return '';
+  const over = cost() > state.catalog.budget;
+  return `<div class="practice-entry">
+    <button data-act="${over ? 'tab' : 'command'}" ${over ? 'data-id="car"' : ''}>
+      <span><b>Race command</b><small>${over ? `${budgetLabel()} · Adjust car` : 'Call stops and engine modes live'}</small></span>
+      <strong>Free practice</strong>${arrow}</button>
+    <div class="gp-risk"><span>Grand Prix</span>${riskPreview()}</div></div>`;
+}
+
+async function command() {
+  ui.command = true;
+  const input = runInput('race', draft);
+  const exit = () => {
+    ui.command = false;
+    render();
+    $app.querySelector('[data-act=command]')?.focus({ preventScroll: true });
+  };
+  try {
+    const { startCommand } = await import('./command.js');
+    const simulate = calls => api('command', { round: input.round, grid: state.round.gp.grid, car: input.car,
+      setup: input.setup, compound: input.stints[0].compound, attack: input.attack, calls });
+    $app.querySelector('#stage')?.replaceChildren();
+    await startCommand({ state, input, simulate, exit });
+  } catch (error) {
+    exit();
+    throw error;
+  }
+}
+
 function trackView() {
   const { track, laps, race, races } = state.round;
   const bumps = track.bump > 0.7 ? 'very bumpy' : track.bump > 0.4 ? 'bumpy' : 'smooth';
   const turn = (to, label, d) => `<button data-act="race" data-id="${to}" aria-label="${label}" ${to >= 0 && to < races && !ui.loading ? '' : 'disabled'}><svg aria-hidden="true" viewBox="0 0 18 18"><path d="${d}"/></svg></button>`;
   return `<div class="hero"><div id="stage">${trackMap(state.round, state.player.color, ui.live ? null : latestResult()?.trace)}</div>
       ${ui.live ? '<div class="loading-lap" role="status">Preparing replay…</div>' : `<div class="over"><div class="turn">${turn(race - 1, 'Previous race', 'M11 3L5 9l6 6')}${state.round.schedule ? `<button class="picker" data-act="schedule" aria-label="Choose race, ${race + 1} of ${races}">Race ${race + 1} / ${races}${arrow}</button>` : ''}${turn(race + 1, 'Next race', 'M7 3l6 6-6 6')}</div><div class="title"><h1>${esc(track.name)}</h1><div>${esc(track.kind)}, ${(track.length / 1000).toFixed(1)} km, ${bumps}${ui.event === 'race' ? `, ${laps} laps` : ''}</div></div></div>`}</div>
-    <div id="result">${ui.event === 'long' ? longPlan() : ''}${resultCard()}${ui.event === 'race' ? raceDayCard() : ''}<div class="sound" id="sound">${soundPanel()}</div></div>`;
+    <div id="result">${commandLink()}${ui.event === 'long' ? longPlan() : ''}${resultCard()}${ui.event === 'race' ? raceDayCard() : ''}<div class="sound" id="sound">${soundPanel()}</div></div>`;
 }
 
 // what each part is good at, out of 10
@@ -367,12 +412,29 @@ function setupView() {
     <p class="small ${badPlan() ? 'bad' : 'muted'}">${badPlan() ? 'Choose two different tyres for a dry race.' : draft.stints.length > 1 ? 'Use − and + to move laps between stints.' : 'One set to the finish.'}</p></div>
     <div class="card">${attackSlider()}</div>
     ${state.round.gp ? gpPlan() : ''}
-    <h2>Setup</h2>${sliders}${logButton()}</div>`;
+    <h2>Setup</h2>${sliders}${state.round.gp ? riskPreview() : ''}${logButton()}</div>`;
 }
 
 function pastRace() {
   const circuit = ui.boardData?.circuit;
   return circuit ? `Yesterday · ${esc(circuit.name)} · ${WEATHER[circuit.weather.rain]}, ${circuit.weather.temp} °C` : 'Yesterday';
+}
+
+function seasonSummary(rows) {
+  const i = rows.findIndex(row => row.you);
+  const team = rows[i];
+  const rival = rows[i > 0 ? i - 1 : 1];
+  let battle = '';
+  if (team && rival) {
+    const diff = Math.abs(team.points - rival.points);
+    battle = !diff ? `Level on points with ${esc(rival.team)}` :
+      `${diff} point${diff === 1 ? '' : 's'} ${i > 0 ? 'behind' : 'ahead of'} ${esc(rival.team)}`;
+  }
+  return `<section class="season-recap">
+    ${podium(rows, r => `${r.points} pts`)}
+    ${team ? `<div class="row"><strong>You · P${i + 1}</strong><b class="good num">+${team.yesterday ?? 0} pts yesterday</b></div>
+      ${battle ? `<p class="small">${battle}</p>` : ''}` : '<p class="small">Set a time today to join the next standings.</p>'}
+  </section>`;
 }
 
 function standingsView() {
@@ -382,7 +444,7 @@ function standingsView() {
   let list = ui.boardError ? '<div class="card row">Standings unavailable<button data-act="retry">Retry</button></div>' : '<p class="muted center">Loading…</p>';
   if (data) {
     if (season) {
-      list = data.rows.length ? `<ol class="board">${data.rows.map((r, i) => `<li class="${r.you ? 'you' : ''}"><span class="pos num">${i + 1}</span><span class="dot" style="background:${esc(r.color)}"></span><span class="name">${esc(r.team)}</span><span class="num">${r.points} pts · ${r.wins} W</span></li>`).join('')}</ol>`
+      list = data.rows.length ? `${seasonSummary(data.rows)}<ol class="board">${data.rows.map((r, i) => `<li class="${r.you ? 'you' : ''}"><span class="pos num">${i + 1}</span><span class="dot" style="background:${esc(r.color)}"></span><span class="name">${esc(r.team)}</span><span class="num">${r.points} pts · ${r.wins} W</span></li>`).join('')}</ol>`
         : '<p class="muted card">Points are awarded when the day ends. Your best result of the day in each competition counts.</p>';
     } else {
       list = data.rows.length ? `<ol class="board">${data.rows.map((r, i) => `<li class="${r.you ? 'you' : ''}"><span class="pos num">${i + 1}</span><span class="dot" style="background:${esc(r.color)}"></span>
@@ -427,7 +489,7 @@ function strip() {
       : cell(place.ahead ? `To ${esc(place.ahead.team)}` : 'Gap', place.ahead ? away(mine.score, place.ahead.score) : 'Level', '', 'to chase');
   return `<header class="strip"><div class="where"><span><b>${esc(track.name)}</b> · Race ${race + 1} of ${races}<span class="left"> · ${timeLeft(endsAt)}</span></span><span class="sky">${otherBoard ? 'Today · ' : ''}${WEATHER[weather.rain]}, ${weather.temp} °C</span></div>
     <div class="stats">${place ? cell(otherBoard ? 'Today' : 'Position', mine && place.position ? `P${place.position}` : '–', `/${place.field}`, 'pos') + chase + cell(event === 'trap' ? 'Best km/h' : 'Your best', mine ? short(mine.score) : '–', '', 'mine') : cell('Practice', 'No points', '', 'practice')}${cell('Budget', spent, `/${budget}`, spent > budget ? 'money bust' : 'money')}${cell('Runs', info.left, '', 'runs')}</div></header>
-    ${ui.tab === 'league' ? '' : `<div class="events">${Object.entries(state.events).filter(([, e]) => !standings || !e.practice).map(([id, e]) => `<button data-act="${standings ? 'board' : 'event'}" data-id="${id}" aria-pressed="${event === id && !(standings && ui.when === 'season')}" ${locked() ? 'disabled' : ''}>${e.name}</button>`).join('')}</div>`}`;
+    ${['league', 'team'].includes(ui.tab) ? '' : `<div class="events">${Object.entries(state.events).filter(([, e]) => !standings || !e.practice).map(([id, e]) => `<button data-act="${standings ? 'board' : 'event'}" data-id="${id}" aria-pressed="${event === id && !(standings && ui.when === 'season')}" ${locked() ? 'disabled' : ''}>${e.name}</button>`).join('')}</div>`}`;
 }
 
 function timeLeft(end) {
@@ -439,14 +501,14 @@ function footer() {
   const info = state.events[ui.event];
   const over = cost() > state.catalog.budget;
   const next = !info.left && state.round.race < state.round.races - 1;
-  const board = ['standings', 'league'].includes(ui.tab);
+  const board = ['standings', 'league', 'team'].includes(ui.tab);
   const label = ui.loading ? 'Loading…' : ui.busy || ui.live ? 'On track…' : board ? 'Back to race'
     : next ? 'Next race' : !info.left ? 'No runs left' : over ? budgetLabel() : badPlan() ? 'Fix dry tyres'
     : ui.event === 'long' ? `Run ${draft.longLaps} laps` : { quali: 'Run Hot Lap', race: 'Start Grand Prix', trap: 'Run Speed Trap' }[ui.event];
   const [action, id] = board ? ['tab', 'track'] : next ? ['race', state.round.race + 1] : over ? ['tab', 'car'] : badPlan() ? ['tab', 'setup'] : ['run', ''];
   const disabled = locked() || (!board && !info.left && !next);
   return `<footer><button class="primary" data-act="${action}" data-id="${id}" ${disabled ? 'disabled' : ''}>${label}</button>
-    <nav aria-label="Main">${[['track', 'Race'], ['car', 'Car'], ['setup', 'Setup'], ['standings', 'Standings']].map(([key, title]) =>
+    <nav aria-label="Main">${[['track', 'Race'], ['car', 'Car'], ['setup', 'Setup'], ['team', 'Team'], ['standings', 'Standings']].map(([key, title]) =>
       `<button data-act="tab" data-id="${key}" ${locked() ? 'disabled' : ''} aria-current="${ui.tab === key || (key === 'standings' && ui.tab === 'league') ? 'page' : 'false'}">${title}</button>`).join('')}</nav></footer>`;
 }
 
@@ -462,7 +524,7 @@ function keepFocus() {
 
 function render() {
   const restoreFocus = keepFocus();
-  const views = { track: trackView, car: carView, setup: setupView, standings: standingsView, league: leagueView };
+  const views = { track: trackView, car: carView, setup: setupView, standings: standingsView, league: leagueView, team: () => careerView(state) };
   const extra = ui.tab === 'standings' ? '<button class="plain wide" data-act="tab" data-id="league">Leagues and invites</button>' : '';
   $app.dataset.view = ui.tab;
   $app.classList.toggle('racing', !!ui.live);
@@ -594,24 +656,29 @@ async function send() {
   render();
   scrollTo(0, 0);
   try {
-    const previous = state.events[event].best;
+    let previous = state.events[event].best;
     const body = runInput(event, draft);
     const out = await api('run', body);
-    ui.last[event] = { ...out, previous, input: body };
     const info = state.events[event];
     info.left = out.left;
     if (out.place) info.place = out.place;
-    log.runs.push({ input: body, score: out.result.score, result: { grid: out.result.grid }, number: info.runs - info.left });
+    const otherBest = out.mine != null && out.mine !== out.result.score && out.mine !== previous?.score;
+    if (otherBest) previous = { score: out.mine, result: {} };
+    const number = info.runs - info.left;
+    const reward = recordResult({ state, input: body, result: out.result, place: out.place, previous });
+    ui.last[event] = { ...out, previous, input: body, reward };
+    log.runs.push({ input: body, score: out.result.score, result: { grid: out.result.grid }, number });
     if (event === 'long') {
       log.practice ??= {};
-      log.practice[draft.round] = { result: out.result, input: body };
+      log.practice[draft.round] = { result: out.result, input: body, number };
     }
+    log = mergeHistory(log, read('pw-history', true));
     write('pw-history', JSON.stringify(log));
     if (!info.practice && (!previous || (info.lowerWins ? out.result.score < previous.score : out.result.score > previous.score))) {
       info.best = { score: out.result.score, result: out.result, input: body };
     }
     // Practice has no standings. Qualifying updates the grid, which only state can supply.
-    if (event === 'quali' || (!out.place && !info.practice)) {
+    if (event === 'quali' || otherBest || (!out.place && !info.practice)) {
       await refresh().catch(() => toast('Run saved. Standings may be out of date.', true));
     }
     ui.busy = false;
@@ -653,7 +720,21 @@ async function send() {
   }
 }
 
+async function compare() {
+  const result = latestResult();
+  const { round } = state;
+  openSheet('Hot Lap telemetry', '<p role="status">Loading rival laps…</p>');
+  const target = dialog.querySelector('[role=status]');
+  try {
+    const [{ showComparison }, rivals] = await Promise.all([import('./telemetry.js'), api(`telemetry?round=${round.number}`)]);
+    if (dialog.open && target.isConnected) showComparison(target, round, result, rivals);
+  } catch (error) { target.textContent = error.message; }
+}
+
 const actions = {
+  command,
+  compare,
+  career: d => toast(careerAction(d.id, state)),
   qualify: () => { actions.event({ id: 'quali' }); ui.tab = 'track'; },
   grandprix: () => { actions.event({ id: 'race' }); ui.tab = 'track'; },
   schedule,
@@ -756,6 +837,9 @@ $app.addEventListener('input', (e) => {
     draft.attack = Number(e.target.value);
     document.querySelector('#v-attack').textContent = e.target.value;
   } else return;
+  if (setup === 'cooling' || e.target.id === 'attack') {
+    for (const node of $app.querySelectorAll('[data-risk]')) node.innerHTML = riskText();
+  }
   save();
 });
 
@@ -805,7 +889,7 @@ async function boot() {
   }
 }
 // this number and --screens in style.css change together
-if (sameRelease('3')) boot();
+if (sameRelease('4')) boot();
 
 watchVersion({
   safe: () => !locked() && !dialog.open && !stageLive() && !document.activeElement?.matches('input[type=text], select'),

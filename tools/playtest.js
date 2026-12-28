@@ -46,6 +46,18 @@ try {
   await visible('.lap');
   assert.equal(await page.locator('.runs b').textContent(), '11');
 
+  await select('compare').tap();
+  await visible('.comparison .readout b');
+  assert.equal(await page.locator('.comparison option').count(), 9);
+  const cursor = page.locator('.comparison .cursor');
+  const position = await cursor.getAttribute('transform');
+  await page.locator('.comparison select').selectOption('2');
+  await page.getByRole('slider', { name: 'Lap distance' }).press('ArrowRight');
+  assert.notEqual(await cursor.getAttribute('transform'), position);
+  assert.doesNotMatch(await page.locator('.readout').textContent(), /NaN|undefined/);
+  await page.keyboard.press('Escape');
+  await fits();
+
   // Repeating a plan costs a run only after explicit confirmation.
   await action();
   await visible('dialog[open]');
@@ -74,6 +86,16 @@ try {
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await select('event', 'race').tap();
+  await select('plan', 'save').tap();
+  await page.locator('#s-cooling').press('End');
+  const risk = page.locator('#row-mode [data-risk]');
+  assert.match(await risk.textContent(), /^0%/);
+  await select('plan', 'push').tap();
+  assert.doesNotMatch(await risk.textContent(), /^0%/);
+  await select('plan', 'normal').tap();
+  await page.locator('#s-cooling').press('Home');
+  assert.match(await risk.textContent(), /Raise cooling|Ease off/);
+  await page.locator('#s-cooling').press('End');
   const laps = () => page.locator('.stint b').evaluateAll(cells => cells.reduce((n, x) => n + Number(x.textContent), 0));
   const total = await laps();
   await select('stint').tap();
@@ -82,6 +104,26 @@ try {
   await action();
   await visible('.lap');
   assert.equal(await page.locator('.runs b').textContent(), '5');
+
+  // Race command can run from the grid to the flag without spending a daily run.
+  await select('command').tap();
+  const rc = key => page.locator(`[data-rc=${key}]`);
+  await visible('[data-rc=step]');
+  await page.locator('[data-rc=mode][value=push]').tap();
+  await rc('step').tap();
+  await page.locator('[data-rc=pit][value=medium]:enabled').tap();
+  await page.locator('[data-rc=mode][value=save]').tap();
+  for (let i = 1; i < total; i++) await rc('step').tap();
+  await visible('.rc-finish');
+  assert.equal(await page.locator('.rc-finish .podium li').count(), 3);
+  await page.locator('.rc-history summary').tap();
+  assert.match(await page.locator('.rc-history').textContent(), /Medium.*Save/s);
+  await rc('again').tap();
+  await visible('[data-rc=play]');
+  await page.keyboard.press('Escape');
+  await visible('.lap');
+  assert.equal(await page.locator('.runs b').textContent(), '5');
+  assert.equal(submissions, 2);
 
   await page.setViewportSize({ width: 800, height: 360 });
   await select('event', 'trap').tap();
@@ -122,7 +164,7 @@ try {
   await visible('dialog[open]');
   assert.equal(submissions, 4);
   assert.deepEqual(errors, []);
-  console.log('Playtest passed ·', gpu ? 'WebGL' : 'map', '· 4 modes, replay controls, setups, race changes, standings and reload');
+  console.log('Playtest passed ·', gpu ? 'WebGL' : 'map', '· 4 modes, command race, telemetry, risk preview, replay controls, setups, race changes, standings and reload');
 } finally {
   server.kill();
   await browser?.close();

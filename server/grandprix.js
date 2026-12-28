@@ -1,19 +1,14 @@
 // The Grand Prix from day 360 on: grid slots, a safety car, changing weather, engine modes and breakdowns.
 // What happens in a race (rain, safety car, luck) depends on the race only, so it is the same for every player.
 import { TYRES } from './data.js';
+import { MODES, RELIABLE_FROM, engineRisk } from '../public/risk.js';
 import { dayOf } from './calendar.js';
 import { carModel, simulateLap, wearPerLap, warmUp, fuelAt, raceLaps, checkStrategy, rng, telemetry } from './sim.js';
 
 export const GP_FROM = 360; // the first day with these rules
-const RELIABLE_FROM = 361; // earlier results keep their original engine risk
 export const GRID = 10; // nine AI teams and you
 export const DNF = 90_000; // scores from here up are cars that did not finish
-export const MODES = {
-  save: { power: 0.97, heat: 0.94, risk: 0.4 },
-  normal: { power: 1, heat: 1, risk: 1 },
-  push: { power: 1.03, heat: 1.08, risk: 2.2 },
-};
-const ENGINE_RISK = { kestrel: 0.03, aurora: 0.05, tornado: 0.09 };
+export { MODES };
 // seconds lost for each car ahead of you on the grid, and how often the safety car comes out
 const TRAFFIC = { harbour: 1.7, summit: 1.2, marsh: 1, dunes: 1.3, velodrome: 0.7 };
 const SAFETY = { harbour: 0.6, summit: 0.4, marsh: 0.3, dunes: 0.4, velodrome: 0.3 };
@@ -21,8 +16,8 @@ const SAFETY_LAPS = 3;
 const round3 = (x) => Math.round(x * 1000) / 1000;
 
 // What the race will bring. Only `forecast` and `safety` may be shown before a run.
-export function raceDay(info, laps) {
-  const random = rng(`gp-day-${info.number}`);
+export function raceDay(info, laps, seed = `gp-day-${info.number}`) {
+  const random = rng(seed);
   const { rain } = info.weather;
   const chance = [0.1, 0.3, 0.5, 0.7, 0.9][Math.floor(random() * 5)];
   const changes = random() < chance;
@@ -50,6 +45,28 @@ function betterTyre(current, rain, left) {
   return slick(current) || (current !== want && left > 9) ? want : null;
 }
 
+// Both the scored Grand Prix and interactive practice use the same on-track model.
+// Pit lane time and engine failures are handled by the individual race rules.
+export function driveLap(build, geo, { lap, laps, grid, weather, neutral, compound, age, wear, attack, mode, sick }, random) {
+  const { driver } = build.parts;
+  const fuel = fuelAt(lap, laps);
+  const model = carModel(build, geo, weather, { compound, fuel, wear, attack, mode });
+  if (sick) model.power *= 0.95;
+  const run = simulateLap(model, geo);
+  let time = run.time;
+  if (neutral) time *= 1.35;
+  if (age === 0) time += warmUp(compound, weather) + (lap === 1 ? 3.2 : 0);
+  time += (grid - 1) * TRAFFIC[geo.track.id] * 0.4 * 0.6 ** (lap - 1); // fades as the field spreads out
+  // two draws every lap, so changing the plan does not reshuffle the luck
+  const luck = random();
+  const size = random();
+  const slip = (1 - driver.steady) * (0.35 + 0.16 * (attack - 1) + weather.rain * 0.3 + Math.max(0, wear - 0.6));
+  const lost = !neutral && luck < slip ? 0.6 + size * 2.4 : 0;
+  time += lost;
+  const worn = Math.min(1, wear + wearPerLap(build, geo, weather, { compound, fuel, attack }) * (neutral ? 0.4 : 1));
+  return { time, lost, run, vLimit: model.vLimit, worn, hot: model.overheat > 0 };
+}
+
 export function runGrandPrix(build, geo, info, { stints, attack, mode, onRain, onSafety }, { seed, grid }) {
   const laps = raceLaps(geo);
   checkStrategy(stints, laps, info.weather.rain);
@@ -57,19 +74,14 @@ export function runGrandPrix(build, geo, info, { stints, attack, mode, onRain, o
   const engine = MODES[mode];
   if (!engine) throw new Error('Pick an engine mode');
   const day = raceDay(info, laps);
-  const { driver, crew } = build.parts;
+  const { crew } = build.parts;
   const random = rng(seed);
 
   // One draw decides how much this engine will take. The plan decides how much you ask of it.
   const fate = random();
   const failLap = 4 + Math.floor(random() * (laps - 5));
-  const { overheat } = carModel(build, geo, info.weather, { compound: stints[0].compound, fuel: 20, attack, mode: engine });
-  const risk = Math.min(0.6, ENGINE_RISK[build.parts.engine.id] * engine.risk * (1 + 0.5 * overheat));
-  // A shared draw below the minimum risk used to retire every human team. Give
-  // the coolest conservative plan a way to limp home even on those days.
-  const reliable = dayOf(info.number) >= RELIABLE_FROM && build.parts.engine.id === 'kestrel' && mode === 'save' && !overheat;
-  const failureRisk = reliable ? 0 : risk;
-  const trouble = fate < failureRisk ? 'stops' : fate < risk * 2 ? 'sick' : null;
+  const { risk, hot, failure, trouble: threshold } = engineRisk(build.parts.engine, build.tune.cooling, attack, mode, info.weather.temp, dayOf(info.number));
+  const trouble = fate < failure ? 'stops' : fate < threshold ? 'sick' : null;
 
   const plan = stints.map((s) => ({ ...s }));
   const out = { laps: [], events: [], stints: [], rain: [], neutral: [] };
@@ -91,25 +103,12 @@ export function runGrandPrix(build, geo, info, { stints, attack, mode, onRain, o
     if (lap === failLap && trouble === 'sick') say(lap, 'Engine trouble, down on power to the end');
 
     const compound = tyre.compound;
-    const fuel = fuelAt(lap, laps);
-    const model = carModel(build, geo, weather, { compound, fuel, wear, attack, mode: engine });
-    if (trouble === 'sick' && lap >= failLap) model.power *= 0.95;
-    const run = simulateLap(model, geo);
-    let time = run.time;
-    if (lap === laps && !neutral) film = telemetry(run.speeds, model.vLimit);
-    if (neutral) time *= 1.35;
-    if (age === 0) time += warmUp(compound, weather) + (lap === 1 ? 3.2 : 0);
-    time += (grid - 1) * TRAFFIC[info.trackId] * 0.4 * 0.6 ** (lap - 1); // fades as the field spreads out
-    // two draws every lap, so changing the plan does not reshuffle the luck
-    const luck = random();
-    const size = random();
-    const slip = (1 - driver.steady) * (0.35 + 0.16 * (attack - 1) + weather.rain * 0.3 + Math.max(0, wear - 0.6));
-    if (!neutral && luck < slip) {
-      const lost = 0.6 + size * 2.4;
-      time += lost;
-      say(lap, `${driver.name} ran wide (+${lost.toFixed(1)}s)`);
-    }
-    wear = Math.min(1, wear + wearPerLap(build, geo, weather, { compound, fuel, attack }) * (neutral ? 0.4 : 1));
+    const { time, lost, run, vLimit, worn } = driveLap(build, geo, {
+      lap, laps, grid, weather, neutral, compound, age, wear, attack, mode: engine, sick: trouble === 'sick' && lap >= failLap,
+    }, random);
+    if (lost) say(lap, `${build.parts.driver.name} ran wide (+${lost.toFixed(1)}s)`);
+    if (lap === laps && !neutral) film = telemetry(run.speeds, vLimit);
+    wear = worn;
     age++;
     total += time;
     out.laps.push(round3(time));
@@ -153,7 +152,7 @@ export function runGrandPrix(build, geo, info, { stints, attack, mode, onRain, o
   }
   if (age) endStint();
   const dnf = out.laps.length < laps;
-  return { ...out, ...film, score: dnf ? DNF + (laps - out.laps.length) * 100 : round3(total), grid, risk: Math.round(failureRisk * 100), hot: overheat > 0, ...(dnf && { dnf }), ...(trouble === 'sick' && { sick: true }),
+  return { ...out, ...film, score: dnf ? DNF + (laps - out.laps.length) * 100 : round3(total), grid, risk, hot, ...(dnf && { dnf }), ...(trouble === 'sick' && { sick: true }),
     traffic: Math.round((grid - 1) * TRAFFIC[info.trackId] * 10) / 10 };
 }
 

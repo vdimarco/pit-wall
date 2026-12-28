@@ -6,7 +6,8 @@ const f1 = (n) => Math.round(n * 10) / 10;
 // slow = red, mid = yellow, fast = green
 const heat = (t) => `hsl(${Math.round(t * 135)} 90% 56%)`;
 
-export function trackMap(round, color, trace) {
+export function trackMap(round, color, trace, comparison = false) {
+  const ground = comparison ? 'duel-ground' : 'ground';
   const { path, corners, drs } = round.track;
   const n = path.length;
   const xs = path.map((p) => p[0]);
@@ -62,15 +63,15 @@ export function trackMap(round, color, trace) {
     }).join('')}</g>` : '';
 
   return `<svg class="map" viewBox="${f1(x)} ${f1(y)} ${f1(w)} ${f1(h)}" role="img" aria-label="Circuit map${trace ? ', coloured by your speed' : ''}">
-    <defs><radialGradient id="ground"><stop offset="0" stop-color="${round.weather.rain ? '#16232b' : '#18271f'}"/><stop offset="1" stop-color="#11151c"/></radialGradient></defs>
-    <rect x="${f1(x)}" y="${f1(y)}" width="${f1(w)}" height="${f1(h)}" fill="url(#ground)"/>
+    <defs><radialGradient id="${ground}"><stop offset="0" stop-color="${round.weather.rain ? '#16232b' : '#18271f'}"/><stop offset="1" stop-color="#11151c"/></radialGradient></defs>
+    <rect x="${f1(x)}" y="${f1(y)}" width="${f1(w)}" height="${f1(h)}" fill="url(#${ground})"/>
     <path d="${d}" fill="none" stroke="#4a4436" stroke-width="9" stroke-linejoin="round" opacity=".55"/>
     ${corners.map((c) => `<path d="${piece(c - 0.018, 0.036)}" fill="none" stroke="#e8e8e8" stroke-width="6.2"/><path d="${piece(c - 0.018, 0.036)}" fill="none" stroke="#d6362b" stroke-width="6.2" stroke-dasharray="1.6 1.6"/>`).join('')}
     <path d="${d}" fill="none" stroke="#2b303b" stroke-width="5" stroke-linejoin="round"/>
     ${drs.map((z) => `<path d="${piece(z.from, z.length)}" fill="none" stroke="#3ddc84" stroke-width="5" opacity=".28"/>`).join('')}
     ${line}${sectors}${labels}
     <line x1="${f1(sx - snx * 3.5)}" y1="${f1(sy - sny * 3.5)}" x2="${f1(sx + snx * 3.5)}" y2="${f1(sy + sny * 3.5)}" stroke="#fff" stroke-width="1.6" stroke-dasharray="1 1"/>
-    ${rain}</svg>`;
+    ${rain}${comparison ? '<circle class="rival" r="4.2" stroke="#79d2ff" stroke-width="1.5" fill="none"/><circle class="you" r="2.7" fill="#ff5a36" stroke="white" stroke-width=".6"/>' : ''}</svg>`;
 }
 
 // Older app.js versions still import these while an open tab updates. Both
@@ -78,7 +79,8 @@ export function trackMap(round, color, trace) {
 export const replay = () => {};
 export const replaying = () => false;
 
-export function telemetry(result, ghost) {
+export function telemetry(result, ghost, comparison = false) {
+  const fill = comparison ? 'duel' : 'fill';
   const { trace, gears } = result;
   const all = ghost ? trace.concat(ghost) : trace;
   const lo = Math.min(...all) - 15;
@@ -90,13 +92,14 @@ export function telemetry(result, ghost) {
     return `<line x1="0" x2="320" y1="${y}" y2="${y}" stroke="#2a2f3c"/><text x="2" y="${y - 2}" font-size="7" fill="#69728a">${v}</text>`;
   }).join('');
   const gearLine = gears ? `<polyline points="${gears.map((g, i) => `${px(i, gears.length)},${f1(140 - (g / 8) * 30)}`).join(' ')}" fill="none" stroke="#4da3ff" stroke-width="1.2"/><text x="2" y="114" font-size="7" fill="#4da3ff">gear</text>` : '';
-  return `<svg viewBox="0 0 320 142" role="img" aria-label="Speed and gear around the lap">
-    <defs><linearGradient id="fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff5a36" stop-opacity=".45"/><stop offset="1" stop-color="#ff5a36" stop-opacity="0"/></linearGradient></defs>
+  return `<svg viewBox="0 0 320 ${gears ? 142 : 100}" role="img" aria-label="${comparison ? 'Your speed and rival speed' : 'Speed and gear'} around the lap">
+    <defs><linearGradient id="${fill}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff5a36" stop-opacity=".45"/><stop offset="1" stop-color="#ff5a36" stop-opacity="0"/></linearGradient></defs>
     ${grid}${[1, 2].map((s) => `<line x1="${(320 * s) / 3}" x2="${(320 * s) / 3}" y1="0" y2="142" stroke="#3a4152" stroke-dasharray="3 3"/>`).join('')}
-    <polygon points="0,100 ${line(trace)} 320,100" fill="url(#fill)"/>
-    ${ghost ? `<polyline points="${line(ghost)}" fill="none" stroke="#8a93a8" stroke-width="1" stroke-dasharray="2 2"/>` : ''}
-    <polyline points="${line(trace)}" fill="none" stroke="#ff5a36" stroke-width="1.6"/>${gearLine}</svg>
-    <div class="row small muted"><span>${Math.round(Math.min(...trace))} km/h slowest</span><span>${ghost ? 'dashed: your last best' : ''}</span><span>${Math.max(...trace)} fastest</span></div>`;
+    <polygon points="0,100 ${line(trace)} 320,100" fill="url(#${fill})"/>
+    ${ghost ? `<polyline points="${line(ghost)}" fill="none" stroke="${comparison ? '#79d2ff' : '#8a93a8'}" stroke-width="1" stroke-dasharray="2 2"/>` : ''}
+    <polyline points="${line(trace)}" fill="none" stroke="#ff5a36" stroke-width="1.6"/>${gearLine}
+    ${comparison ? '<path class="cursor" d="M0 0V100" stroke="white" stroke-width="1"/>' : ''}</svg>
+    <div class="row small muted"><span>${Math.round(Math.min(...trace))} km/h slowest</span><span>${comparison ? 'Rival dashed' : ghost ? 'dashed: your last best' : ''}</span><span>${Math.max(...trace)} fastest</span></div>`;
 }
 
 export function lapChart(result, tyres) {
@@ -145,4 +148,13 @@ export function carArt(car, setup, color, tyreColor) {
 
 export function helmet(color) {
   return `<svg class="helmet" viewBox="0 0 40 40" aria-hidden="true"><path d="M5 24C5 11 14 5 23 6s13 9 13 18v7H12c-4 0-7-3-7-7Z" fill="${esc(color)}"/><path d="M17 17h19v8H21c-3 0-4-3-4-8Z" fill="#0b0c10"/><path d="M6 20c6-2 8-9 17-12" stroke="#fff" stroke-width="2" fill="none" opacity=".7"/></svg>`;
+}
+
+// Render in finishing order for assistive technology. CSS raises the winner in the middle.
+export function podium(rows, unit) {
+  if (rows.length < 3) return '';
+  return `<ol class="podium" aria-label="Top three">${rows.slice(0, 3).map((r, i) => `
+    <li style="--team:${esc(r.color)}" class="${r.you ? 'mine' : ''}">
+      <strong>${esc(r.team)}</strong><span class="num">${unit(r)}</span><b>P${i + 1}</b>
+    </li>`).join('')}</ol>`;
 }

@@ -10,7 +10,7 @@ A phone-first racing manager. No driving: you buy parts, set up the car, call th
     npm run balance
     node tools/circuits.mjs
 
-For browser checks, run `npx playwright install chromium` or set `CHROMIUM_PATH` to an installed Chromium executable. `npm run playtest` plays all four modes on a temporary in-memory server with WebGL off. `npm run playtest -- --gpu` requires hardware WebGL and checks the same journey in 3D.
+For browser checks, run `npx playwright install chromium` or set `CHROMIUM_PATH` to an installed Chromium executable. `npm run playtest` plays all four modes on a temporary in-memory server with WebGL off. `npm run playtest -- --gpu` requires hardware WebGL and checks the same journey in 3D. Both include starting a team, a complete Race Command practice and a Hot Lap telemetry comparison. `npm run playtest:career` checks upgrades, rewards and run history across two tabs.
 
 ## Rules
 
@@ -20,6 +20,9 @@ For browser checks, run `npx playwright install chromium` or set `CHROMIUM_PATH`
 - Hot Lap (12 runs), Grand Prix (6), Speed Trap (6). Your best run counts.
 - Grand Prix rules from 27 December 2026 (`server/grandprix.js`): your best hot lap sets your grid slot against the AI teams; rain, safety car and engine luck are the same for every player in a race; engine modes trade speed for breakdowns; a retirement scores no points. Earlier races keep the old rules.
 - From 28 December 2026 UTC, a Kestrel in Save with enough cooling can finish every Grand Prix. Cooling 10 covers the hottest race at maximum attack. A loss of power is still possible.
+- Under Grand Prix, open **Race command** to race nine AI teams without spending a run. Start on the first tyre from Setup, change engine modes and call your own stops. Orders take effect at the next lap boundary. Choose Next lap to step through the race, or watch at 1× to 8×. Weather, incidents and engine draws are separate from the daily competition. Engine trouble in practice costs power without retiring the car.
+- After a Hot Lap, **Compare AI rivals** overlays a rival's speed and sector times. Scrub by distance or jump to the next braking zone. Both markers use the circuit's shared racing line. Acceleration and braking estimates use the 240 speed samples per lap.
+- The **Team** tab tracks career progress on this device. Earn credits and XP for scored finishes, beat rivals, develop parts and facilities, sign drivers and set circuit records. P1 rewards are for taking the lead at the time of a run. Upgrades affect career rewards only. Clearing site data removes team access and local progress.
 - Long Run (12 a race): 10 or 20 practice laps showing lap times, tyre wear and fuel, next to the other tyres. Never scored.
 - Run log & setups lets you load a previous build and undo the load. The log, practice results and drafts are saved locally for the day. Scored personal bests come from the server. Repeating an unchanged plan and grid produces the same result.
 - Results are calculated on the server. Rival cars are hidden until the round closes.

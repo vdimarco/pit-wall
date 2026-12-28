@@ -2,6 +2,7 @@
 import { randomBytes, createHash } from 'node:crypto';
 import { PARTS, SETUP, TYRES, BUDGET, TRACKS } from './data.js';
 import { raceId, dayOf, raceOf, isRaceId, dayBefore, racesOn, seasonRanges } from './calendar.js';
+import { runCommand } from './command.js';
 import { cleanInput } from './input.js';
 import { LONG, runLong } from './longrun.js';
 import { rivals, gridSlot } from './rivals.js';
@@ -108,8 +109,10 @@ export function createGame({ store, now = () => Date.now(), roundMs = 86_400_000
     }
     const totals = new Map();
     for (const { r, place } of bestOfDay.values()) {
-      const row = totals.get(r.id) ?? { team: r.team, color: r.color, you: r.id === player.id, points: 0, wins: 0 };
-      row.points += POINTS[place] ?? 0;
+      const row = totals.get(r.id) ?? { team: r.team, color: r.color, you: r.id === player.id, points: 0, wins: 0, yesterday: 0 };
+      const points = POINTS[place] ?? 0;
+      row.points += points;
+      if (dayOf(r.round) === day - 1) row.yesterday += points;
       if (place === 0) row.wins++;
       totals.set(r.id, row);
     }
@@ -191,6 +194,28 @@ export function createGame({ store, now = () => Date.now(), roundMs = 86_400_000
     };
   }
 
+  // These read-only sessions have their own weather and incident draws. Keep
+  // the starting slot fixed even if a new qualifying time comes in mid-race.
+  async function command(token, body) {
+    const { team, color } = await auth(token);
+    const { round, calls, grid } = body;
+    if (!isRaceId(round) || dayOf(round) !== today()) throw new GameError('A new round has started. Check the new track first.', 409);
+    const slot = Number.isInteger(grid) && grid >= 1 && grid <= GRID ? grid : GRID;
+    try {
+      return runCommand({ ...cleanInput('long', body), calls }, roundInfo(round), { team, color, grid: slot });
+    } catch (error) {
+      throw new GameError(error.message);
+    }
+  }
+
+  async function telemetry(token, { round }) {
+    await auth(token);
+    const n = Number(round);
+    if (!isRaceId(n) || dayOf(n) !== today()) throw new GameError('No such round');
+    return rivals(n, 'quali').map(({ team, score, result }) =>
+      ({ team, score, sectors: result.sectors, trace: result.trace })).sort((a, b) => a.score - b.score);
+  }
+
   async function run(token, body) {
     const player = await auth(token);
     const { round } = body;
@@ -244,5 +269,5 @@ export function createGame({ store, now = () => Date.now(), roundMs = 86_400_000
     return { code: wanted };
   }
 
-  return { join, state, run, board, season, createLeague, joinLeague };
+  return { join, state, run, command, telemetry, board, season, createLeague, joinLeague };
 }

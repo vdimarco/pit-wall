@@ -2,7 +2,8 @@
 import { PARTS, TYRES, TRACKS, SETUP, BUDGET } from './data.js';
 import { dayOf, raceOf } from './calendar.js';
 import { driverFeedback } from './feedback.js';
-import { GP_FROM, MODES, runGrandPrix, raceRadio } from './grandprix.js';
+import { GP_FROM, runGrandPrix, raceRadio } from './grandprix.js';
+import { MODES, coolingDemand } from '../public/risk.js';
 
 const G = 9.81;
 const RHO = 1.2;
@@ -151,7 +152,7 @@ export function carModel({ parts, tune }, geo, weather, { compound, fuel, wear =
   // positive: more front than the driver wants, so the rear steps out. negative: the nose washes wide.
   const balance = 0.011 * (tune.fwing - tune.rwing) - parts.driver.pref + 0.006 * rain;
 
-  const coolingNeed = parts.engine.heat * (1 + (temp - 25) / 28) * 6 * (1 + 0.04 * (attack - 3)) * mode.heat;
+  const coolingNeed = coolingDemand(parts.engine, attack, mode, temp);
   const overheat = Math.max(0, coolingNeed - tune.cooling);
   const derate = overheat * 0.028;
   const power = parts.engine.power * 1000 * (1 - derate) * (1.035 - 0.0065 * (tune.gear - 1)) * mode.power;

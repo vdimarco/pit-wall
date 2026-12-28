@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PARTS, SETUP, TYRES } from '../server/data.js';
 import { checkStrategy } from '../server/sim.js';
-import { openGarage, runInput, loadInput, sameRun, shiftLap, addStop, removeStop } from '../public/garage.js';
+import { mergeHistory, openGarage, runInput, loadInput, sameRun, shiftLap, addStop, removeStop } from '../public/garage.js';
 
 const race = (number, rain = 0, day = 361) => ({
   round: { day, number, laps: 13, weather: { rain } },
@@ -77,4 +77,15 @@ test('a restored run is independent of later edits and a better grid is not a du
       assert.notEqual(draft.stints[0].laps, input.stints[0].laps);
     }
   }
+});
+
+test('run history merges tabs without duplicates and retains the latest practice for each track', () => {
+  const run = (round, number) => ({ input: { round, event: 'long' }, number });
+  const a = { day: 361, team: 'Pine', runs: [run(361, 1)], practice: { 361: { number: 1 } } };
+  const b = { ...a, runs: [run(361, 2), run(361, 1), run(3611, 1)], practice: { 361: { number: 2 }, 3611: { number: 1 } } };
+  const merged = mergeHistory(a, b);
+  assert.equal(merged.runs.length, 3);
+  assert.deepEqual(merged.practice, b.practice);
+  assert.deepEqual(mergeHistory(a, { ...b, day: 360 }), a);
+  assert.deepEqual(mergeHistory(a, { ...b, team: 'Other' }), a);
 });

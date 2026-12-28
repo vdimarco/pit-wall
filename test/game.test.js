@@ -73,8 +73,10 @@ test('rival setups stay hidden until the round closes, then points are paid', as
   assert.equal((await game.season(a, {})).rows.length, 0);
   clock += DAY;
   assert.ok((await game.board(a, { event: 'quali', round: n })).rows.every((r) => r.input));
-  assert.deepEqual((await game.season(a, {})).rows.map((r) => r.points), [25, 18]);
-  clock -= DAY;
+  assert.deepEqual((await game.season(a, {})).rows.map((r) => [r.points, r.yesterday]), [[25, 25], [18, 18]]);
+  clock += DAY;
+  assert.deepEqual((await game.season(a, {})).rows.map((r) => [r.points, r.yesterday]), [[25, 0], [18, 0]]);
+  clock -= 2 * DAY;
 });
 
 test('a long run wears the tyres, is limited, and never scores', async () => {
@@ -335,4 +337,22 @@ test('the state says where you stand in every event and which way the advice poi
 test('the code and the styles name the same set of screens', () => {
   const read = (f) => readFileSync(new URL(`../public/${f}`, import.meta.url), 'utf8');
   assert.equal(read('app.js').match(/sameRelease\('(\d+)'\)/)[1], read('style.css').match(/--screens: (\d+)/)[1]);
+});
+
+test('telemetry sends nine ordered AI speed traces, without revealing setups or human runs', async () => {
+  const { game, a, b } = await world();
+  await quali(game, b);
+  const round = (await game.state(a)).round.number;
+  const get = token => route(game, { token, path: '/api/telemetry', method: 'GET', query: { round: String(round) } });
+  assert.equal((await get(null)).status, 401);
+  const { status, out } = await get(a);
+  assert.equal(status, 200);
+  assert.equal(out.length, 9);
+  for (const [i, rival] of out.entries()) {
+    assert.deepEqual(Object.keys(rival).sort(), ['score', 'sectors', 'team', 'trace']);
+    assert.notEqual(rival.team, 'Bravo');
+    assert.equal(rival.trace.length, 240);
+    assert.equal(rival.sectors.length, 3);
+    if (i) assert.ok(rival.score >= out[i - 1].score);
+  }
 });

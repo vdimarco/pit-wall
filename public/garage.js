@@ -94,3 +94,17 @@ export function removeStop(stints, i) {
   const [gone] = stints.splice(i, 1);
   stints[Math.max(0, i - 1)].laps += gone.laps;
 }
+
+// Attempt numbers are unique within a circuit and event. Tabs can finish out of order.
+export function mergeHistory(current, stored) {
+  if (stored?.team !== current.team || stored.day !== current.day || !Array.isArray(stored.runs)) return current;
+  const runs = new Map();
+  for (const run of [...stored.runs, ...current.runs]) {
+    if (run?.input) runs.set(`${run.input.round}/${run.input.event}/${run.number}`, run);
+  }
+  const practice = { ...stored.practice };
+  for (const [id, last] of Object.entries(current.practice ?? {})) {
+    if (!practice[id] || (last?.number ?? 0) >= (practice[id].number ?? 0)) practice[id] = last;
+  }
+  return { ...current, runs: [...runs.values()].sort((a, b) => a.number - b.number), practice };
+}
