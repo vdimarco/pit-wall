@@ -1,31 +1,48 @@
-// A device-local team career. No upgrade, contract or reward changes a submitted car or score.
+// Device-local team career. Only Race command receives performance upgrades.
 import { helmet } from './graphics.js';
 import { clock } from './scene/replay.js';
 
 const EVENTS = { quali: 'Hot Lap', race: 'Grand Prix', trap: 'Speed Trap' };
 const PROJECTS = {
-  wing: { name: 'Front wing', event: 'quali' },
-  turbo: { name: 'Turbocharger', event: 'trap' },
-  crew: { name: 'Pit garage', event: 'race' },
-  factory: { name: 'Factory' },
+  wing: { name: 'Front wing', event: 'quali', effect: n => `−${(n * 0.04).toFixed(2)} s per green lap` },
+  turbo: { name: 'Turbocharger', event: 'trap', effect: n => `−${(n * 0.1).toFixed(1)} s per green Push lap` },
+  crew: { name: 'Pit garage', event: 'race', effect: n => `−${(n * 0.3).toFixed(1)} s per stop` },
+  factory: { name: 'Factory', effect: n => `−${n * 3}% tyre wear` },
 };
 const COST = [20, 80, 180];
 const UNLOCK = [1, 2, 4];
 const SIGNING = 50;
 const DRIVERS = {
   lindqvist: {
-    name: 'E. Lindqvist', color: '#ffd23f', line: 'Give me one stop at most in the Grand Prix. I’ll make the tyres last.',
+    name: 'E. Lindqvist', color: '#ffd23f', personality: 'Tyre whisperer', bonus: '−5% tyre wear',
+    line: 'Give me one stop at most in the Grand Prix. I’ll make the tyres last.',
     meets: ({ event, result }) => event === 'race' && result.stints?.length <= 2,
   },
   moreau: {
-    name: 'C. Moreau', color: '#48abff', line: 'Pick me for a damp or wet start. Any scored event will do.',
+    name: 'C. Moreau', color: '#48abff', personality: 'Rain specialist', bonus: '−0.2 s per damp or wet green lap',
+    line: 'Pick me for a damp or wet start. Any scored event will do.',
     meets: ({ round }) => round.weather.rain > 0,
   },
   vasquez: {
-    name: 'I. Vasquez', color: '#ff5a36', line: 'Give me a Hot Lap time to beat. I want a new personal best.',
+    name: 'I. Vasquez', color: '#ff5a36', personality: 'Flat out', bonus: '−0.2 s per green Push lap',
+    line: 'Give me a Hot Lap time to beat. I want a new personal best.',
     meets: ({ event, improved }) => event === 'quali' && improved,
   },
+  okafor: {
+    name: 'N. Okafor', color: '#61d3ac', personality: 'Quick learner', bonus: '−25% time lost to mistakes',
+    line: 'I can find more speed. Let me improve our best in the Speed Trap.',
+    meets: ({ event, improved }) => event === 'trap' && improved,
+  },
+  tanaka: {
+    name: 'R. Tanaka', color: '#c58bff', personality: 'Metronome', bonus: '−0.1 s per green lap',
+    line: 'Get me a start in the top three. I’ll bring the Grand Prix home.',
+    meets: ({ event, result }) => event === 'race' && result.grid <= 3,
+  },
 };
+const ROUNDS = 5;
+const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
+export const RIVAL_BONUS = 10;
+const titlePrize = position => position === 1 ? 75 : position <= 3 ? 50 : 25;
 const faster = (event, a, b) => event === 'trap' ? a > b : a < b;
 const level = team => 1 + Math.floor(team.xp / 100);
 const esc = value => String(value).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -35,7 +52,7 @@ const temporary = new Map();
 function read(state) {
   const key = 'pw-career-v1:' + state.player.team;
   const team = { xp: 0, credits: 0, finishes: 0, wins: 0, rivals: 0, days: 0,
-    projects: {}, contracts: [], records: {}, races: {} };
+    projects: {}, contracts: [], records: {}, races: {}, series: readSeries() };
   let saved;
   let local = true;
   try { saved = JSON.parse(localStorage.getItem(key)); }
@@ -53,6 +70,7 @@ function read(state) {
     if (isMap(saved.records)) team.records = saved.records;
     if (Number.isInteger(saved.day)) team.day = saved.day;
     if (saved.day === state.round.day && isMap(saved.races)) team.races = saved.races;
+    team.series = readSeries(saved.series);
   }
   function save() {
     try { localStorage.setItem(key, JSON.stringify(team)); temporary.delete(key); }
@@ -81,7 +99,7 @@ export function recordResult({ state, input, result, place, previous, repeat }) 
   if (repeat || !Object.hasOwn(EVENTS, event) || input.round !== round.number || result.dnf ||
       !Number.isFinite(result.score) || result.score <= 0) return '';
   const { team, save } = read(state);
-  if (team.day > round.day) return '';
+  if (team.day > round.day || team.series.day > round.day) return '';
   const { runs, left } = state.events[event];
   const attempt = runs - left;
   if (!Number.isInteger(attempt) || attempt < 1 || attempt > runs) return '';
@@ -149,24 +167,220 @@ export function recordResult({ state, input, result, place, previous, repeat }) 
 export function careerAction(action, state) {
   const [id, shown] = action.split('/');
   const { team, save } = read(state);
-  if (team.day > state.round.day) return 'A new race day has started. Reload before spending credits.';
+  if (team.day > state.round.day || team.series.day > state.round.day) return 'A new race day has started. Reload before spending credits.';
   if (Object.hasOwn(PROJECTS, id)) {
     const stage = team.projects[id] ?? 0;
     if (shown != null && Number(shown) !== stage) return 'This project changed in another tab. Check the new price.';
     if (stage >= COST.length || level(team) < UNLOCK[stage]) return;
-    if (team.credits < COST[stage]) return 'Earn more credits with a scored run.';
+    if (team.credits < COST[stage]) return 'Earn more credits with a scored run or championship round.';
     team.projects[id] = stage + 1;
     team.credits -= COST[stage];
     save();
-    return `${PROJECTS[id].name} developed to stage ${stage + 1}.`;
+    return `${PROJECTS[id].name} developed to stage ${stage + 1}. Race command · ${PROJECTS[id].effect(stage + 1)}.`;
   }
   if (Object.hasOwn(DRIVERS, id) && !team.contracts.includes(id)) {
-    if (team.credits < SIGNING) return 'Earn more credits with a scored run.';
+    if (team.credits < SIGNING) return 'Earn more credits with a scored run or championship round.';
     team.contracts.push(id);
     team.credits -= SIGNING;
     save();
     return `${DRIVERS[id].name} signed. Select this driver in Car to take on the challenge.`;
   }
+}
+
+// The current season is small enough to keep its actual finishing orders.
+// Derive points, countback and rivalries from those same results everywhere.
+function validOrder(order) {
+  return Array.isArray(order) && order.length === POINTS.length &&
+    order.every(r => r && typeof r.team === 'string' && typeof r.id === 'string' && /^(player|bot[0-8])$/.test(r.id)) &&
+    new Set(order.map(r => r.id)).size === order.length;
+}
+
+function readSeries(saved) {
+  const series = { seasons: 0, titles: 0, wins: 0, podiums: 0, best: 0, credits: 0, day: 0,
+    used: [], rounds: [], archive: [], drivers: {}, records: {} };
+  if (!isMap(saved)) return series;
+  for (const key of Object.keys(series)) {
+    if (typeof series[key] === 'number' && Number.isSafeInteger(saved[key]) && saved[key] >= 0) series[key] = saved[key];
+  }
+  if (Array.isArray(saved.used)) series.used = saved.used.filter(Number.isInteger);
+  if (Array.isArray(saved.rounds) && saved.rounds.length <= ROUNDS &&
+      saved.rounds.every(r => typeof r?.track === 'string' && validOrder(r.order))) series.rounds = saved.rounds;
+  if (Array.isArray(saved.archive)) series.archive = saved.archive.filter(isMap).slice(0, 12);
+  for (const key of ['drivers', 'records']) {
+    if (isMap(saved[key])) series[key] = saved[key];
+  }
+  return series;
+}
+
+function compare(a, b) {
+  if (a.points !== b.points) return b.points - a.points;
+  const pa = [...a.places].sort((x, y) => x - y);
+  const pb = [...b.places].sort((x, y) => x - y);
+  for (let i = 0; i < pa.length; i++) if (pa[i] !== pb[i]) return pa[i] - pb[i];
+  return a.places.at(-1) - b.places.at(-1);
+}
+
+function standings(rounds) {
+  if (!rounds.length) return [];
+  return rounds.at(-1).order.map(row => {
+    const places = rounds.map(r => r.order.findIndex(o => o.id === row.id) + 1);
+    const points = places.reduce((sum, p) => sum + POINTS[p - 1], 0);
+    return { ...row, points, places, wins: places.filter(p => p === 1).length };
+  }).sort(compare);
+}
+
+function projected(row, position, count = 1) {
+  return { points: row.points + POINTS[position - 1] * count,
+    places: [...row.places, ...Array(count).fill(position)] };
+}
+
+function titleBattle(table) {
+  if (!table.length) return 'Win the title on points over five circuits.';
+  const [leader, second] = table;
+  const me = table.find(r => r.id === 'player');
+  const left = ROUNDS - me.places.length;
+  const gap = leader.points - second.points;
+  const leading = leader === me;
+  const lead = gap ? `by ${gap} ${gap === 1 ? 'point' : 'points'}` : 'on countback';
+  if (!left) return leading ? `You win the title ${lead}.` : `${leader.team} wins the title ${lead}.`;
+  const worst = projected(leader, POINTS.length, left);
+  const canCatch = r => compare(projected(r, 1, left), worst) < 0;
+  if (!table.slice(1).some(canCatch)) return leading
+    ? 'Title secured. Finish the season for the champion’s prize.'
+    : `${leader.team} has clinched the title. Race for position and prize credits.`;
+  if (!leading && !canCatch(me)) return `${leader.team} leads ${lead}. Chase the next place for prize credits.`;
+  if (left === 1) {
+    const others = table.filter(r => r !== me);
+    // Worst case for each finishing position: the strongest possible result
+    // for every other contender, including a change of leader on countback.
+    for (let p = POINTS.length; p >= 1; p--) {
+      if (others.every(r => compare(projected(me, p), projected(r, p === 1 ? 2 : 1)) < 0)) {
+        return p === 1 ? 'Win the finale to guarantee the title.' : `P${p} or better guarantees the title.`;
+      }
+    }
+    const needed = POINTS.findIndex((_, i) => i > 0 && compare(projected(me, 1), projected(leader, i + 1)) < 0) + 1;
+    return `Even with a win, you need ${leader.team} P${needed} or lower.`;
+  }
+  if (leading) return `You lead ${second.team} ${lead}.`;
+  const behind = leader.points - me.points;
+  return behind ? `${behind} ${behind === 1 ? 'point' : 'points'} to ${leader.team} in P1.` : `Level with ${leader.team}. Countback decides it.`;
+}
+
+function entryFor(team, state, input) {
+  const { series } = team;
+  const { round } = state;
+  // Hold the final table until another season actually gets under way.
+  const rounds = series.rounds.length === ROUNDS ? [] : series.rounds.slice();
+  const table = standings(rounds);
+  const index = table.findIndex(r => r.id === 'player');
+  const rival = table[index === 0 ? 1 : index - 1] ?? { id: 'bot4', team: 'Night Ferry' };
+  const used = series.day === round.day ? series.used : [];
+  const fresh = (number, name) => !used.includes(number) && !rounds.some(r => r.track === name);
+  const current = !(team.day > round.day || series.day > round.day);
+  const eligible = current && fresh(round.number, round.track.name);
+  const schedule = round.schedule ?? [];
+  let nextRace = null;
+  for (let i = 1; current && i < schedule.length; i++) {
+    const next = (round.race + i) % schedule.length;
+    if (fresh(schedule[next].number, schedule[next].name)) { nextRace = next; break; }
+  }
+  const driverId = input?.car?.driver;
+  const driver = Object.hasOwn(DRIVERS, driverId) ? DRIVERS[driverId] : null;
+  const bonuses = [];
+  const development = { signed: team.contracts.includes(driverId) };
+  for (const [id, project] of Object.entries(PROJECTS)) {
+    const stage = development[id] = team.projects[id] ?? 0;
+    if (stage) bonuses.push(project.effect(stage));
+  }
+  if (development.signed) bonuses.push(driver.bonus);
+  const stakes = !current ? 'A new day has started. Reload for the next round.'
+    : eligible ? titleBattle(table)
+    : used.includes(round.number) ? 'This race already counted. Replays are practice.'
+    : 'This circuit already counted this season. Choose another for points.';
+  return { season: series.seasons + 1, round: rounds.length + 1, rounds: ROUNDS, eligible, nextRace,
+    number: round.number, series: rounds, rival: rival.team, rivalId: rival.id, stakes,
+    driver: driver?.name ?? '', personality: driver?.personality ?? '',
+    bonuses: bonuses.join(' · '), development };
+}
+
+// Snapshot the development package and the round on entry. A purchase, a race
+// in another tab or the UTC rollover must never change a race already running.
+export function careerEntry(state, input) {
+  return entryFor(read(state).team, state, input);
+}
+
+export function projectTitle(entry, order) {
+  if (!entry?.eligible || !validOrder(order)) return '';
+  const table = standings([...entry.series, { order }]);
+  const i = table.findIndex(r => r.id === 'player');
+  const rival = table[i ? 0 : 1];
+  const points = table[i].points;
+  const gap = Math.abs(points - rival.points);
+  const relation = i ? 'behind' : 'ahead of';
+  const margin = gap ? `${gap} ${gap === 1 ? 'pt' : 'pts'} ${relation} ${rival.team}` :
+    `${relation} ${rival.team} on countback`;
+  return `As it stands · P${i + 1} · ${points} ${points === 1 ? 'pt' : 'pts'} · ${margin}`;
+}
+
+export function recordCommand({ state, input, race, entry }) {
+  if (!entry?.eligible || !race?.finished || !Array.isArray(race.history) || !race.history.length ||
+      race.history.length !== race.laps || input.round !== state.round.number || entry.number !== input.round) return null;
+  const { team, save } = read(state);
+  const live = entryFor(team, state, input);
+  if (!live.eligible || live.season !== entry.season || live.round !== entry.round) return null;
+  const { series } = team;
+  const { track, number, day } = state.round;
+  const { season, round } = entry;
+  if (!validOrder(race.order)) return null;
+  const order = race.order.map(({ id, team, color, style }) => ({ id, team, color, style }));
+  const place = order.findIndex(r => r.id === 'player') + 1;
+  if (place !== race.position) return null;
+  const points = POINTS[place - 1];
+  const beat = order.findIndex(r => r.id === live.rivalId) + 1 > place;
+  const final = round === ROUNDS;
+  if (round === 1) series.rounds = [];
+  if (day > series.day) { series.day = day; series.used = []; }
+  series.used.push(number);
+  const driver = input.car.driver;
+  const result = { track: track.name, order, driver, grid: race.grid, place };
+  series.rounds.push(result);
+  const table = standings(series.rounds);
+  const position = table.findIndex(r => r.id === 'player') + 1;
+  const { points: total } = table[position - 1];
+  const champion = final && position === 1;
+  const prize = final ? titlePrize(position) : 0;
+  const credits = result.credits = 20 + points + (beat ? RIVAL_BONUS : 0) + prize;
+  const xp = 20 + (place <= 3 ? 10 : 0) + (champion ? 25 : 0);
+  team.xp += xp;
+  team.credits += credits;
+  series.credits += credits;
+  if (place === 1) series.wins++;
+  if (place <= 3) series.podiums++;
+  const previous = series.records[track.id];
+  const time = race.history.at(-1).total;
+  if (Number.isFinite(time) && time > 0 && (!Number.isFinite(previous?.time) || time < previous.time)) {
+    series.records[track.id] = { name: track.name, time, place, season };
+  }
+  if (Object.hasOwn(DRIVERS, driver)) {
+    const record = series.drivers[driver];
+    series.drivers[driver] = { starts: (Number(record?.starts) || 0) + 1, wins: (Number(record?.wins) || 0) + (place === 1 ? 1 : 0) };
+  }
+  if (final) {
+    series.seasons++;
+    if (champion) series.titles++;
+    series.best = Math.max(series.best, total);
+    series.archive.unshift({ season, position, points: total, champion: table[0].team,
+      credits: series.rounds.reduce((sum, r) => sum + r.credits, 0) });
+    series.archive.length = Math.min(12, series.archive.length);
+  }
+  const headline = titleBattle(table);
+  const detail = [
+    `Season ${season} · P${position} (${total} ${total === 1 ? 'pt' : 'pts'})`,
+    beat ? `Beat ${live.rival} +${RIVAL_BONUS} cr` : `${live.rival} finished ahead`,
+    final ? `P${position} prize +${prize} cr` : null,
+  ].filter(Boolean).join(' · ');
+  save();
+  return { season, round, rounds: ROUNDS, points, total, position, credits, xp, final, champion, headline, detail };
 }
 
 function score(event, value) {
@@ -179,25 +393,31 @@ function offer(id, name, action, cost, team) {
 }
 
 function development(team) {
-  return Object.entries(PROJECTS).map(([id, { name, event }]) => {
+  return Object.entries(PROJECTS).map(([id, { name, event, effect }]) => {
     const stage = team.projects[id] ?? 0;
     const done = stage === COST.length;
-    const bonus = event ? 5 : 10;
-    const current = stage ? `+${stage * bonus}` : '';
-    const value = done ? current : `${stage ? current + ' → ' : 'Unlock '}+${(stage + 1) * bonus}`;
-    const benefit = event ? `${value} XP per ${EVENTS[event]}` : `${value} cr on the first finish of each race`;
+    const benefit = event ? `+${(stage || 1) * 5} XP per ${EVENTS[event]}`
+      : `+${(stage || 1) * 10} cr on the first scored finish of each race`;
     const control = done ? '<b class="good">Max</b>' : level(team) < UNLOCK[stage]
       ? `<span class="muted">Level ${UNLOCK[stage]}<br>${COST[stage]} cr</span>` : offer(`${id}/${stage}`, name, 'Develop', COST[stage], team);
     return `<div class="career-item"><div><b>${name}</b> <span class="muted">· Stage ${stage}</span>
-      <p>${benefit}</p></div>${control}</div>`;
+      <p><strong class="${stage ? 'good' : ''}">${stage ? '' : 'Unlock '}${effect(stage || 1)}</strong>
+      <br>${benefit}</p>
+      ${!stage || done ? '' : `<p>Next · ${effect(stage + 1)} · +${(stage + 1) * (event ? 5 : 10)} ${event ? 'XP' : 'cr'}</p>`}</div>${control}</div>`;
   }).join('');
 }
 
-function contracts(team, race) {
-  return Object.entries(DRIVERS).map(([id, { name, line, color }]) => {
+function contracts(team, race, active) {
+  return Object.entries(DRIVERS).map(([id, { name, line, color, bonus, personality }]) => {
+    const record = team.series.drivers[id];
+    const selected = active === id;
     const control = team.contracts.includes(id) ? `<b class="good">${race[id] ? 'Met' : 'Signed'}</b>`
       : offer(id, name, 'Sign', SIGNING, team);
-    return `<div class="career-item"><div><b>${helmet(color)}${name}</b><p>“${line}”</p></div>${control}</div>`;
+    return `<div class="career-item"><div><b>${helmet(color)}${name}</b>${selected ? ' <span class="good">· In car</span>' : ''}
+      <p><b>${personality}</b> · ${bonus}</p><p>“${line}”</p>
+      ${record?.starts ? `<p>${esc(record.starts)} ${record.starts === 1 ? 'start' : 'starts'} · ${esc(record.wins)} ${record.wins === 1 ? 'win' : 'wins'}</p>` : ''}</div>
+      <div class="contract-action">${control}${team.contracts.includes(id) && !selected ?
+        `<button data-act="fix" data-id="parts" data-slot="driver" data-item="${id}" aria-label="Find ${name} in Car">Find</button>` : ''}</div></div>`;
   }).join('');
 }
 
@@ -238,31 +458,127 @@ function milestone(team) {
     <ul>${goals.map(([done, label]) => `<li class="${done ? 'good' : 'muted'}">${done ? '✓' : '○'} ${label}</li>`).join('')}</ul></details>`;
 }
 
-export function careerView(state) {
+const teamColor = color => /^#[a-f0-9]{6}$/i.test(color) ? color : 'var(--accent)';
+
+function classification(table, rounds, rivalId) {
+  if (!rounds.length) return '';
+  return `<details class="cup-results">
+    <summary>Season standings <span>${rounds.length} of ${ROUNDS} races</span></summary>
+    <table><thead><tr><th>Team</th><th>Last</th><th>Wins</th><th>Pts</th></tr></thead><tbody>
+      ${table.map(({ id, color, team, style, places, wins, points }, i) => `
+        <tr class="${id === 'player' ? 'cup-you' : id === rivalId ? 'cup-foe' : ''}">
+          <td><span class="num">${i + 1}</span><span class="dot" style="background:${teamColor(color)}"></span>${esc(team)}
+          ${id === 'player' ? ' · You' : style ? `<small>${esc(style)}</small>` : ''}</td>
+          <td>P${places.at(-1)}</td><td>${wins}</td><td><b>${points}</b></td></tr>`).join('')}</tbody>
+    </table>
+    <h3>Round results</h3>
+    <table><thead><tr><th>Circuit</th><th>Grid</th><th>Finish</th><th>Prize</th></tr></thead>
+      <tbody>${rounds.map(r => `<tr><td>${esc(r.track)}<small>${esc(DRIVERS[r.driver]?.name ?? '')}</small></td>
+        <td>P${esc(r.grid)}</td><td>P${esc(r.place)}</td><td>${esc(r.credits)} cr</td></tr>`).join('')}</tbody></table>
+  </details>`;
+}
+
+function championship(team, state, draft) {
+  const { series } = team;
+  const { rounds } = series;
+  const { round } = state;
+  const entry = entryFor(team, state, draft);
+  const table = standings(rounds);
+  const me = table.findIndex(r => r.id === 'player');
+  const last = rounds.at(-1);
+  const complete = rounds.length === ROUNDS;
+  const number = complete ? series.seasons : entry.season;
+  const next = round.schedule?.[entry.nextRace];
+  const rival = table.find(r => r.id === entry.rivalId);
+  const gap = rival && Math.abs(rival.points - table[me].points);
+  const challenge = rival ? [rival.style, gap ? `${gap} ${gap === 1 ? 'pt' : 'pts'} ${me === 0 ? 'behind' : 'ahead'}` : 'level on points'].filter(Boolean).join(' · ') : '';
+  const battle = titleBattle(table);
+  const heading = complete ? me === 0 ? 'Champions' : 'Final standings'
+    : entry.round === ROUNDS ? 'Season finale' : 'Team championship';
+  const race = entry.eligible ? round.track.name : next?.name;
+  const button = entry.eligible ? '<button data-act="grandprix">Open Grand Prix →</button>'
+    : next ? `<button data-act="race" data-id="${entry.nextRace}">Switch to race ${entry.nextRace + 1} →</button>` : '';
+  return `<section class="cup">
+    <div class="cup-heading">
+      <div><span>Race command · Season ${number}</span><h2>${heading}</h2></div>
+      ${me >= 0 ? `<div class="cup-rank num"><strong>P${me + 1}</strong> ${table[me].points} pts</div>` : ''}
+    </div>
+    <ol class="cup-progress" aria-label="Season progress">${Array.from({ length: ROUNDS }, (_, i) => {
+      const result = rounds[i];
+      return `<li class="${result ? result.place <= 3 ? 'podium-place' : 'done' : rounds.length === i ? 'next' : ''}">
+        <span>R${i + 1}</span> <b>${result ? 'P' + esc(result.place) : rounds.length === i ? 'Next' : '–'}</b></li>`;
+    }).join('')}</ol>
+    <strong class="cup-battle">${esc(battle)}</strong>
+    ${last ? `<p>${esc(last.track)} · P${esc(last.place)} · +${esc(POINTS[last.place - 1])} ${last.place === POINTS.length ? 'pt' : 'pts'} · +${esc(last.credits)} cr</p>` : ''}
+    ${!complete ? `<p class="cup-chase">Beat <b>${esc(entry.rival)}</b> for +${RIVAL_BONUS} cr.${challenge ? `<br>${esc(challenge)}` : ''}</p>` : ''}
+    <div class="cup-next">
+      ${!entry.eligible ? `<p>${esc(entry.stakes)}</p>` : ''}
+      ${race ? `<b>${complete ? `Season ${entry.season} · ` : ''}Round ${entry.round} · ${esc(race)}</b>
+        <p>Choose Race command in Grand Prix. Your first finish counts. No daily runs spent.</p>${button}`
+        : '<p>More races at midnight UTC. Your championship carries over.</p>'}
+    </div>
+    ${classification(table, rounds, complete ? null : entry.rivalId)}
+    <details class="cup-rules"><summary>Points and prize money</summary>
+      <p>One finish at each of five circuits, in any order. Each daily race can count once. A fresh race opens the next season after the finale.</p>
+      <p>Points from P1 to P10 · ${POINTS.join(' / ')}. Ties go to the most wins, then the most second places and so on. If still level, the last race decides.</p>
+      <p>Every round pays 20 cr plus one credit per point. Beat your rival for ${RIVAL_BONUS} more. Earn 20 XP per round and 10 more for a podium.</p>
+      <p>Season prizes · ${titlePrize(1)} cr and 25 XP for the champion, ${titlePrize(2)} cr for P2 or P3, ${titlePrize(4)} cr for every other team.</p>
+    </details></section>`;
+}
+
+function seasonRecords(series) {
+  if (!series.rounds.length) return '';
+  const tracks = Object.values(series.records).filter(r => typeof r?.name === 'string');
+  return `<section class="series-history"><h2>Championship records</h2>
+    <dl>${[['Titles', series.titles], ['Wins', series.wins], ['Podiums', series.podiums], ['Prize cr', series.credits]]
+      .map(([label, value]) => `<div><dt>${label}</dt><dd class="num">${value}</dd></div>`).join('')}</dl>
+    ${series.archive.length ? `<p>${series.seasons} ${series.seasons === 1 ? 'season' : 'seasons'} complete · Best total ${series.best} pts</p>
+      <table><thead><tr><th>Season</th><th>Finish</th><th>Points</th><th>Prize</th></tr></thead>
+      <tbody>${series.archive.map(r => `<tr><td>Season ${esc(r.season)}<small>Winner · ${esc(r.champion)}</small></td>
+        <td class="${r.position === 1 ? 'slow' : ''}">P${esc(r.position)}</td>
+        <td>${esc(r.points)}</td><td>${esc(r.credits)} cr</td></tr>`).join('')}</tbody></table>` : ''}
+    ${tracks.length ? `<details><summary>Best race times</summary>
+      <table><thead><tr><th>Circuit</th><th>Season</th><th>Finish</th><th>Time</th></tr></thead><tbody>
+      ${tracks.map(r => `<tr><td>${esc(r.name)}</td><td>${esc(r.season)}</td>
+        <td>P${esc(r.place)}</td><td class="num">${score('race', r.time)}</td></tr>`).join('')}</tbody></table>
+      <p>Championship finishes across all conditions. Practice replays excluded.</p></details>` : ''}
+  </section>`;
+}
+
+export function careerView(state, draft) {
   const { team, local } = read(state);
   const { player, round } = state;
   const race = team.races[round.number] ?? {};
-  const color = /^#[a-f0-9]{6}$/i.test(player.color) ? player.color : 'var(--accent)';
+  const color = teamColor(player.color);
   return `<div class="career">
     <section class="career-overview">
-      <div class="career-heading"><div><p>Team career</p><h1 style="border-color:${color}">${esc(player.team)}</h1></div>
+      <div class="career-heading"><div><p>Team career${team.series.titles ? ` · <b class="slow">${team.series.titles} ${team.series.titles === 1 ? 'title' : 'titles'}</b>` : ''}</p><h1 style="border-color:${color}">${esc(player.team)}</h1></div>
         <div><p>Prize credits</p><strong class="num">${team.credits} cr</strong></div></div>
       <div class="row"><b>Level ${level(team)}</b><span class="muted num">${team.xp} XP · ${100 - team.xp % 100} to next level</span></div>
       <progress max="100" value="${team.xp % 100}" aria-label="Team level progress"></progress>
+      <p>${local ? 'Saved on this device.' : 'Storage unavailable. Progress lasts until reload.'} Daily scores and budgets stay unchanged.</p>
+    </section>
+    <div class="career-season">
+      ${round.gp ? championship(team, state, draft) : ''}
+      ${targets(race, state)}
+    </div>
+    <div class="career-team">
+      <h2>Development</h2>
+      <p>Race command gains apply automatically. Daily runs earn the extra XP and credits listed below.</p>
+      <details><summary>Daily run rewards</summary>
+        <p>Earn 10 XP and 20 credits per scored finish. Repeating the same plan pays nothing unless your grid slot changes. Improve your best for 5 extra XP. Take P1 for 30 extra credits once per event in each race.</p>
+      </details>
+      ${development(team)}
+      <h2>Driver contracts</h2>
+      <p>Sign once, then select the driver in Car to activate their Race command bonus. Meet their daily goal for 30 XP once per race.</p>
+      ${contracts(team, race, draft?.car?.driver)}
+    </div>
+    <div class="career-records">
+      ${seasonRecords(team.series)}
+      <h2>Daily records</h2>
       <dl>${[['Paid runs', team.finishes], ['P1s', team.wins], ['Targets beaten', team.rivals], ['Days', team.days]]
         .map(([label, value]) => `<div><dt>${label}</dt><dd class="num">${value}</dd></div>`).join('')}</dl>
       ${milestone(team)}
-      <p>${local ? 'Saved on this device.' : 'Storage unavailable. Progress lasts until reload.'} Career rewards leave the daily budget and scores unchanged.</p>
-    </section>
-    <div>${targets(race, state)}
-      <h2>Development</h2>
-      <p>Earn 10 XP and 20 credits per scored finish. Repeating the same plan pays nothing unless your grid slot changes. Improve your best for 5 extra XP. Take P1 for 30 extra credits once per event in each race.</p>
-      ${development(team)}
-    </div>
-    <div><h2>Driver contracts</h2>
-      <p>Sign a driver, then select them in Car. Meet their goal for 30 XP once per driver in each race.</p>
-      ${contracts(team, race)}
-      <h2>Personal records</h2>
       ${records(team)}
       <p>P1s count when set, even if another team takes the lead later.</p>
     </div>

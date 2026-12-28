@@ -71,10 +71,14 @@ try {
   assert.equal(await page.locator('.rc-clock').textContent(), '0:00.0');
 
   // Change the order *after* the read-only preview. Only the final choice counts.
+  assert.match(await rc('scope').textContent(), /Lap 2/);
+  await rc('scope').tap();
+  assert.match(await rc('scope').textContent(), /Now/);
+  await rc('scope').tap();
   await choose('mode', 'push');
   await choose('pit', 'medium');
   await rc('speed').tap();
-  await rc('speed').tap(); // 4x
+  await rc('speed').tap(); // Map starts at 8×, now 32×
   const preview = page.waitForRequest(req => req.url() === url + '/api/command');
   await play.tap();
   assert.equal((await preview).postDataJSON().calls.at(-1).pit, 'medium');

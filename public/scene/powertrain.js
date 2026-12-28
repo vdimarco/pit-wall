@@ -13,16 +13,17 @@ export function powertrain({ trace, gears }, length, gearing = 6) {
     return 0.5 + 0.5 * Math.tanh(a / (a < 0 ? 7 : 3));
   });
 
-  return ({ share, speed }) => {
+  return ({ share, speed, launching }) => {
     // Use the replay's interpolated speed and the recorded shift points
     // for both the gear display and sound, even at accelerated map speed.
     const pos = share * n;
-    const gear = gears?.[Math.min(n - 1, Math.floor(pos))];
+    const gear = launching ? ratios.findIndex(r => speed <= r * limit * 1.001) + 1 || 8
+      : gears?.[Math.min(n - 1, Math.floor(pos))];
     if (!ratios[gear - 1]) return null;
     const revs = Math.min(1, Math.max(0, speed / (limit * ratios[gear - 1])));
     // Like lapClock, blend between the centres of the two nearest samples.
     const i = Math.floor(pos - 0.5), mix = pos - 0.5 - i;
     const load = loads[(i + n) % n] * (1 - mix) + loads[(i + 1) % n] * mix;
-    return { gear, revs, load };
+    return { gear, revs, load: launching ? 1 : load };
   };
 }

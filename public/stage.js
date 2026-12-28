@@ -49,6 +49,13 @@ document.addEventListener('visibilitychange', () => {
   refresh();
 });
 
+function setModel(car) {
+  // Rebuild only for changes visible on the model. Moving brake bias, ride
+  // height or cooling shouldn't recreate its geometry and every texture.
+  const spec = [car.car.engine, car.car.aero, car.setup.fwing, car.setup.rwing, car.color, car.ring].join(':');
+  if (spec !== haveCar) { show.setCar(car); haveCar = spec; }
+}
+
 async function prepare(host, want) {
   const stale = () => failed || want !== wanted || !host.isConnected;
   if (stale()) return;
@@ -73,10 +80,7 @@ async function prepare(host, want) {
       began = performance.now();
     }
   }
-  // Rebuild only for changes visible on the model. Moving brake bias, ride
-  // height or cooling shouldn't recreate its geometry and every texture.
-  const spec = [car.car.engine, car.car.aero, car.setup.fwing, car.setup.rwing, car.color, car.ring].join(':');
-  if (spec !== haveCar) { show.setCar(car); haveCar = spec; }
+  setModel(car);
   if (el.parentNode !== host) {
     el.style.visibility = want.view === undefined ? '' : 'hidden';
     host.append(el);
@@ -99,7 +103,7 @@ export function mountStage(host, want) {
 function tick(now) {
   loop = 0;
   if (!el.isConnected) return live?.end();
-  if (document.hidden) return;
+  if (document.hidden || el.parentElement?.classList.contains('rc-camera')) return;
   try {
     if (live) {
       const dt = Math.max(0, Math.min(0.25, (now - last) / 1000));
@@ -277,4 +281,37 @@ export async function playStage(opts) {
     last = performance.now();
     wake();
   });
+}
+
+// Reuse the main canvas, renderer and track assets. Race Command owns its
+// clock, including pausing and backgrounding, until the dialog is removed.
+export async function commandCamera(host, round, spec, grid) {
+  if (failed) return null;
+  mountStage(host, { round, car: spec });
+  await job;
+  if (!show || !host.isConnected || el.parentElement !== host) return null;
+  const player = grid.find(r => r.you);
+  const rivals = grid.filter(r => !r.you).sort((a, b) => Math.abs(a.grid - player.grid) - Math.abs(b.grid - player.grid))
+    .map(({ team, color, grid }) => ({ team, color, grid, behind: grid > player.grid, fixed: true }));
+  let lastTime;
+  return (frame, kind, rain, ring) => {
+    if (!show || !host.isConnected) return false;
+    try {
+      const key = `${round.track.id}:${rain}`;
+      if (have !== key) {
+        show.setWorld({ track: round.track, id: round.track.id, rain });
+        have = key;
+        began = performance.now();
+      }
+      setModel({ ...spec, ring });
+      show.setRivals(rivals);
+      const dt = Math.max(1 / 120, Math.abs(frame.t - (lastTime ?? frame.t)));
+      lastTime = frame.t;
+      show.commandFrame(frame, kind, dt);
+      return true;
+    } catch (error) {
+      no3D(error);
+      return false;
+    }
+  };
 }

@@ -1,5 +1,5 @@
 /* A pit wall timing screen: hairlines, condensed figures, orange only for what you press. */
-:root { --screens: 7; --bg:#0a0c10; --raise:#12161d; --line:#262c37; --text:#f3f5f8; --muted:#9ba5b6; --accent:#ff5a36; --mine:#2a1610; --good:#3fdc86; --slow:#ffd23f; --bad:#ff6b79; --best:#c58bff;
+:root { --screens: 8; --bg:#0a0c10; --raise:#12161d; --line:#262c37; --text:#f3f5f8; --muted:#9ba5b6; --accent:#ff5a36; --mine:#2a1610; --good:#3fdc86; --slow:#ffd23f; --bad:#ff6b79; --best:#c58bff;
   --figures: "Avenir Next Condensed", "Roboto Condensed", "sans-serif-condensed", "Arial Narrow", system-ui, sans-serif;
   --top: env(safe-area-inset-top, 0px); --foot: calc(107px + env(safe-area-inset-bottom, 0px)); --head: calc(121px + var(--top)); }
 * { box-sizing: border-box; margin: 0; }
@@ -335,28 +335,6 @@ dialog > .row { position:sticky; top:-16px; z-index:1; margin:-16px -16px 0; pad
 @media (orientation: landscape) and (min-width:560px) and (max-width:940px) {
   footer nav { width:34%; }
   footer nav button { font-size:clamp(11px,1.6vw,14px); }
-}
-
-dialog:has(.comparison) { width:min(94vw,640px); }
-.comparison { font-size:14px; padding-top:10px; }
-.comparison select { margin:4px 0 10px; }
-.comparison .splits { display:grid; grid-template-columns:repeat(4,1fr); background:var(--raise); align-items:center; text-align:center; }
-.comparison .splits b { display:block; }
-.trace-panel { display:grid; grid-template-columns:35% 1fr; align-items:center; gap:10px; margin:12px 0; }
-.trace-panel .map { max-height:134px; }
-.trace-panel .muted { font-size:12px; }
-.comparison .readout { display:grid; grid-template-columns:1.5fr 1fr 1fr; gap:4px 8px; margin:6px 0 10px; }
-.comparison .readout b { text-align:right; }
-.comparison .readout b:nth-child(3n-1) { color:#ff805c; }
-.comparison .readout b:nth-child(3n) { color:#79d2ff; }
-.comparison .braking { width:100%; margin-bottom:10px; }
-.comparison .splits button { padding:4px 0; border:0; border-bottom:2px solid transparent; border-radius:0; }
-.comparison .splits [aria-pressed=true] { border-color:var(--accent); background:#272f3d; }
-.comparison .coach { margin-top:6px; color:#c5cddd; }
-@media (max-width:540px) {
-  .trace-panel { grid-template-columns:30% minmax(0,1fr); }
-  .trace-panel .map { max-height:105px; }
-  .trace-panel .muted { display:none; }
 }
 
 .gp-risk { display:flex; flex-wrap:wrap; align-items:baseline; column-gap:10px; }

@@ -9,6 +9,7 @@ const PUBLIC = new URL('../public/', import.meta.url);
 const FILES = {
   '/': ['index.html', 'text/html'],
   '/command.js': ['command.js', 'text/javascript'],
+  '/telemetry.css': ['telemetry.css', 'text/css'],
   '/command.css': ['command.css', 'text/css'],
   '/career.js': ['career.js', 'text/javascript'],
   '/career.css': ['career.css', 'text/css'],
@@ -52,9 +53,10 @@ const server = createServer(async (req, res) => {
   }
   let body = {};
   let text = '';
+  const limit = url.pathname === '/api/command' ? 20_000 : 10_000;
   for await (const chunk of req) {
     text += chunk;
-    if (text.length > 10_000) return send(413, 'application/json', '{"error":"Request too large"}');
+    if (Buffer.byteLength(text) > limit) return send(413, 'application/json', '{"error":"Request too large"}');
   }
   try { body = Object(JSON.parse(text || '{}')); } catch { return send(400, 'application/json', '{"error":"Bad request"}'); }
   const { status, out } = await route(game, {

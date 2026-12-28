@@ -56,6 +56,9 @@ try {
   assert.equal(finishGap, await page.locator('.comparison .splits div b').textContent());
   await page.locator('.comparison .braking').tap();
   assert.match(await page.locator('.comparison .readout').textContent(), /Brake point\d+ m/);
+  await page.getByRole('button', { name: 'Racing lines' }).tap();
+  assert.match(await page.locator('.tc-caption').textContent(), /modelled from speed/);
+  await page.getByRole('button', { name: 'Pace map' }).tap();
   const cursor = page.locator('.comparison .cursor');
   const position = await cursor.getAttribute('transform');
   await page.locator('.comparison select').selectOption('2');
@@ -131,10 +134,29 @@ try {
   assert.equal(await page.locator('.runs b').textContent(), '5');
 
   // Race command can run from the grid to the flag without spending a daily run.
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await select('command').tap();
   const rc = key => page.locator(`[data-rc=${key}]`);
   await visible('[data-rc=step]');
-  await page.locator('[data-rc=mode][value=push]').tap();
+  await rc('play').filter({ hasText: 'Start race' }).waitFor();
+  assert.equal(await rc('camera').isVisible(), gpu);
+  if (gpu) {
+    await visible('.rc-filming canvas');
+    await rc('camera').tap();
+    assert.match(await rc('camera').textContent(), /Onboard/);
+  }
+  await rc('play').tap();
+  await page.locator('.rc-kph').filter({ hasText: 'km/h' }).waitFor();
+  await page.locator('[data-rc=mode][value=push]:enabled').tap();
+  await page.locator('.rc-radio').filter({ hasText: 'Push · Balanced confirmed' }).waitFor();
+  await page.locator('[data-rc=pace][value=attack]:enabled').tap();
+  await page.locator('.rc-radio').filter({ hasText: 'Push · Attack confirmed' }).waitFor();
+  if (gpu) {
+    await rc('camera').tap();
+    assert.equal(await page.locator('.rc-filming').count(), 0);
+    await rc('camera').tap();
+    await visible('.rc-filming canvas');
+  }
   await rc('step').tap();
   await page.locator('[data-rc=pit][value=medium]:enabled').tap();
   await page.locator('[data-rc=mode][value=save]').tap();
@@ -142,9 +164,12 @@ try {
   await visible('.rc-finish');
   assert.equal(await page.locator('.rc-finish .podium li').count(), 3);
   await page.locator('.rc-history summary').tap();
-  assert.match(await page.locator('.rc-history').textContent(), /Medium.*Save/s);
+  assert.match(await page.locator('.rc-history').textContent(), /Push \/ Attack.*Medium.*Save/s);
+  assert.equal(await page.locator('.rc-prize').count(), 1);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await rc('again').tap();
-  await visible('[data-rc=play]');
+  await rc('play').filter({ hasText: 'Start race' }).waitFor();
+  assert.equal(await rc('camera').isVisible(), false);
   await page.keyboard.press('Escape');
   await visible('.lap');
   assert.equal(await page.locator('.runs b').textContent(), '5');

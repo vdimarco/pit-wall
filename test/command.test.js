@@ -50,7 +50,10 @@ test('practice rebuilds a full race without rewriting completed laps or exposing
   for (const [i, lap] of result.history.entries()) {
     const partial = practice(moves.slice(0, i));
     assert.deepEqual(partial.history, result.history.slice(0, i));
-    assert.deepEqual(partial.next, { lap: lap.lap, weather: lap.weather, neutral: lap.neutral });
+    const { pitLoss, opportunity, ...next } = partial.next;
+    assert.deepEqual(next, { lap: lap.lap, weather: lap.weather, neutral: lap.neutral });
+    assert.ok(pitLoss > 0 && (opportunity === null || typeof opportunity === 'string'));
+    if (lap.pit) assert.ok(Math.abs(pitLoss - lap.pit) <= 0.201);
     assert.equal(partial.order[partial.position - 1].you, true);
     assert.ok(lap.wear >= 0 && lap.wear <= 100);
   }
@@ -110,6 +113,11 @@ test('the practice endpoint uses the signed-in team and leaves daily runs and sc
   assert.ok(out.finished);
   assert.equal(out.order.find(r => r.you).team, 'Practice GP');
   assert.equal(out.grid, 4);
+  const moves = [{ mode: 'normal', changes: [{ at: 0.5, mode: 'push', pace: 'balanced' }] }];
+  const preview = await send(token, { ...body, calls: moves });
+  const upgraded = await send(token, { ...body, calls: moves, development: { wing: 2, turbo: 3 } });
+  assert.equal(preview.out.history[0].mode, 'push');
+  assert.equal(Math.round(1000 * (preview.out.history[0].time - upgraded.out.history[0].time)), 230);
   assert.deepEqual((await game.state(token)).events, before.events);
   assert.equal((await send(null, body)).status, 401);
   assert.equal((await send(token, { ...body, round: 360 })).status, 409);
@@ -150,4 +158,112 @@ test('a dry one-stop beats non-stop Hards on twisty streets but loses on a low-w
     const stop = runCommand({ ...plan, compound: 'medium', calls: moves }, round);
     assert.equal(stop.history.at(-1).total < long.history.at(-1).total, stopQuicker);
   }
+});
+
+test('mid-lap changes blend running costs and splice telemetry at the requested distance', () => {
+  const start = { mode: 'normal', pace: 'protect' };
+  const end = { mode: 'push', pace: 'attack' };
+  const changes = [{ at: 0.5, ...end }];
+  const first = practice([start]);
+  const last = practice([end]);
+  const mixed = practice([{ ...start, changes }]);
+  const lap = mixed.history[0];
+  assert.deepEqual(lap.changes, changes);
+  assert.equal(lap.startMode, start.mode);
+  assert.equal(lap.startPace, start.pace);
+  assert.equal(lap.mode, end.mode);
+  assert.equal(lap.pace, end.pace);
+  assert.ok(first.history[0].time > lap.time && lap.time > last.history[0].time);
+  assert.ok(first.history[0].wear < lap.wear && lap.wear < last.history[0].wear);
+  for (const key of ['time', 'wear', 'heat']) {
+    const mean = (first.history[0][key] + last.history[0][key]) / 2;
+    assert.ok(Math.abs(lap[key] - mean) <= (key === 'time' ? 0.001 : 1));
+  }
+  const grid = practice([]);
+  for (const key of ['trace', 'gears']) {
+    assert.equal(grid[key].length, 240);
+    assert.ok(grid[key].every(value => Number.isFinite(value) && value > 0));
+    assert.deepEqual(mixed[key], first[key].slice(0, 120).concat(last[key].slice(120)));
+  }
+  const longer = practice([{ ...start, changes }, ...calls(5)]);
+  assert.deepEqual(longer.history[0], lap);
+  const redundant = [{ ...start, changes: [{ at: 0.6, ...start }] }, ...calls(5)];
+  const repeated = practice(redundant);
+  repeated.history[0].changes = [];
+  assert.deepEqual(repeated, practice([start, ...calls(5)]));
+});
+
+test('live changes are bounded, strictly increasing and cannot request a second pit stop', () => {
+  const order = { at: 0.5, mode: 'push', pace: 'attack' };
+  assert.throws(() => practice([{ mode: 'save', pace: 'fastest' }]), /pace/);
+  for (const changes of [null, {}, [null], Array(13).fill(order), [order, order], [order, { ...order, at: 0.1 }],
+    [{ ...order, at: '0.2' }], [{ ...order, at: 0 }], [{ ...order, at: 1 }], [{ ...order, at: NaN }],
+    [{ ...order, pace: undefined }], [{ ...order, mode: 'constructor' }], [{ ...order, pit: 'soft' }]]) {
+    assert.throws(() => practice([{ mode: 'save', changes }]), /changes|pace|Pit stops/);
+  }
+});
+
+test('driver effort trades early time for wear and a flat spot lasts until the next stop', () => {
+  const moves = Array.from({ length: 6 }, () => ({ mode: 'normal', pace: 'attack' }));
+  const hard = practice(moves);
+  const gentle = practice(moves.map(c => ({ ...c, pace: 'protect' })));
+  assert.ok(hard.history[0].time < gentle.history[0].time && hard.history[0].wear > gentle.history[0].wear);
+  assert.equal(gentle.history.at(-1).flatSpot, false);
+  assert.equal(hard.history.at(-1).flatSpot, true);
+  assert.match(hard.next.opportunity, /Flat spot/);
+  assert.equal(practice([...moves, { mode: 'save' }]).history.at(-1).flatSpot, true);
+  assert.equal(practice([...moves, { mode: 'save', pit: 'medium' }]).history.at(-1).flatSpot, false);
+});
+
+test('rivals have stable identities, react to rain and repair safety car damage in the pit lane', () => {
+  const start = practice([]);
+  const race = practice(calls(2));
+  const rain = practice(calls(8).map(c => ({ ...c, pace: 'attack' })));
+  const dry = runCommand(plan, roundInfo(3615));
+  assert.equal(new Set(start.order.map(row => row.id)).size, 10);
+  for (const row of race.order) {
+    assert.equal(row.style, dry.order.find(x => x.id === row.id).style);
+    assert.equal(row.pit, row.pitLoss > 0);
+    assert.ok(row.driver);
+  }
+  assert.match(practice(calls(1)).next.opportunity, /Safety car/);
+  const incident = race.history[0].incidents.find(i => i.kind === 'damage');
+  assert.ok(race.history[1].incidents.some(i => i.team === incident.team && i.kind === 'repair'));
+  assert.ok(race.order.find(row => row.team === incident.team).pitLoss > race.next.pitLoss);
+  assert.match(practice(calls(7)).next.opportunity, /Wets/);
+  assert.ok(rain.order.some(row => !row.you && row.compound === 'wet' && row.pit));
+  assert.ok(rain.order.some(row => !row.you && row.compound !== 'wet'));
+  const locked = rain.history[5].incidents.find(i => i.kind === 'lock');
+  assert.ok(locked && !rain.history[6].incidents.some(i => i.team === locked.team && i.kind === 'pit'));
+});
+
+test('career parts affect only their actions and cannot exceed stage three', () => {
+  const moves = [{ mode: 'normal', changes: [{ at: 0.25, mode: 'push', pace: 'balanced' }] }, { mode: 'save', pit: 'hard' }];
+  const baseline = practice(moves);
+  const developed = practice(moves, { development: { wing: 2, turbo: 2, crew: 3, factory: 3 } });
+  assert.equal(Math.round(1000 * (baseline.history[0].time - developed.history[0].time)), 230);
+  assert.ok(developed.history[0].wear < baseline.history[0].wear);
+  assert.equal(Math.round(1000 * (baseline.history[1].pit - developed.history[1].pit)), 900);
+  assert.equal(Math.round(1000 * (baseline.next.pitLoss - developed.next.pitLoss)), 900);
+  const neutralPush = [{ mode: 'normal' }, { mode: 'push' }];
+  assert.deepEqual(practice(neutralPush, { development: { turbo: 3 } }), practice(neutralPush));
+  const invalid = { signed: 'yes', wing: 4, turbo: -1, crew: '3', factory: false };
+  assert.deepEqual(practice(moves, { development: invalid }), baseline);
+});
+
+test('each contracted driver earns the advertised bonus in the right conditions', () => {
+  const run = (driver, signed, orders, round = info) => runCommand({
+    ...plan, car: { ...car, driver }, calls: orders, development: { signed },
+  }, round).history.at(-1);
+  const gain = (driver, orders, round) => Math.round(1000 * (run(driver, false, orders, round).time - run(driver, true, orders, round).time));
+  assert.equal(gain('moreau', calls(1)), 0);
+  assert.equal(gain('moreau', calls(1), roundInfo(3612)), 200);
+  assert.equal(gain('vasquez', calls(1)), 0);
+  assert.equal(gain('vasquez', calls(1, 'push')), 200);
+  assert.equal(gain('tanaka', calls(1)), 100);
+  assert.ok(run('lindqvist', true, calls(1)).wear < run('lindqvist', false, calls(1)).wear);
+  assert.equal(gain('okafor', calls(1)), 0);
+  const ordinary = run('okafor', false, calls(6));
+  assert.match(ordinary.events.join(' '), /ran wide/);
+  assert.ok(gain('okafor', calls(6)) > 600 && gain('okafor', calls(6)) < 675);
 });

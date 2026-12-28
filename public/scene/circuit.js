@@ -86,14 +86,18 @@ export function buildCircuit(track, id) {
 }
 
 // The lap's clock from the speed trace: distance and speed at any second of the lap.
-export function lapClock(trace, length, seconds) {
+export function lapClock(trace, length, seconds, launch = 0) {
   const n = trace.length;
-  const speed = (s) => { const f = ((s / length) % 1 + 1) % 1 * n - 0.5; const i = Math.floor(f); const u = f - i; const g = (j) => trace[(j + n) % n] / 3.6; return g(i) + (g(i + 1) - g(i)) * u; };
+  const sampled = (s) => { const f = ((s / length) % 1 + 1) % 1 * n - 0.5; const i = Math.floor(f); const u = f - i; const g = (j) => trace[(j + n) % n] / 3.6; return g(i) + (g(i + 1) - g(i)) * u; };
+  // The flying-lap trace has no launch. Only Race Command starts at rest.
+  const limit = s => Math.sqrt(2 * launch * Math.max(0, s));
+  const launching = s => launch > 0 && sampled(s) > limit(s);
+  const speed = launch ? s => Math.min(sampled(s), limit(s)) : sampled;
   const cells = 2400; const ds = length / cells; const t = new Float64Array(cells + 1);
   for (let i = 0; i < cells; i++) t[i + 1] = t[i] + ds / speed((i + 0.5) * ds);
   const fix = seconds ? seconds / t[cells] : 1; // the shown lap time is the exact one
   for (let i = 0; i <= cells; i++) t[i] *= fix;
   if (seconds) t[cells] = seconds;
   const find = (a, v) => { let lo = 0; let hi = cells; while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (a[mid] <= v) lo = mid; else hi = mid; } return lo; };
-  return { total: t[cells], speed, distance: (sec) => { const c = Math.max(0, Math.min(t[cells], sec)); const i = find(t, c); return (i + (c - t[i]) / (t[i + 1] - t[i])) * ds; }, time: (s) => { const f = Math.max(0, Math.min(cells, s / ds)); const i = Math.min(cells - 1, Math.floor(f)); return t[i] + (t[i + 1] - t[i]) * (f - i); } };
+  return { total: t[cells], speed, launching, distance: (sec) => { const c = Math.max(0, Math.min(t[cells], sec)); const i = find(t, c); return (i + (c - t[i]) / (t[i + 1] - t[i])) * ds; }, time: (s) => { const f = Math.max(0, Math.min(cells, s / ds)); const i = Math.min(cells - 1, Math.floor(f)); return t[i] + (t[i + 1] - t[i]) * (f - i); } };
 }

@@ -1,0 +1,253 @@
+/* Hot Lap telemetry. The same two colours follow each run from the split
+   board through the circuit and both traces. */
+dialog:has(.comparison) {
+  width: min(98vw, 1000px);
+  max-width: 100vw;
+  max-height: 96dvh;
+  padding: 0 16px 14px;
+}
+dialog:has(.comparison) > .row {
+  top: 0;
+  z-index: 2;
+  margin: 0 -16px;
+  padding: 6px 16px;
+}
+.comparison {
+  --you: #ff8054;
+  --them: #69d4ff;
+  --tie: #8291a6;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-areas:
+    "track pick"
+    "track times"
+    "track gap"
+    "nav read"
+    "speed accel"
+    "note note";
+  gap: 10px 18px;
+  padding-top: 12px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.comparison .tc-you { color: var(--you); }
+.comparison .tc-them { color: var(--them); }
+.comparison .tc-tie { color: var(--tie); }
+.tc-pick {
+  grid-area: pick;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.tc-pick select {
+  min-width: 0;
+  min-height: 44px;
+  font-size: 16px;
+  font-weight: 500;
+}
+.tc-timing { grid-area: times; }
+.tc-totals {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.tc-totals > div { border-left: 3px solid; padding: 0 9px; }
+.tc-totals strong {
+  font-size: 22px;
+  line-height: 1.2;
+  padding-left: 8px;
+}
+.tc-totals span { display: block; color: #c0c8d6; font-size: 13px; }
+.comparison .splits {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-top: 8px;
+  gap: 4px;
+}
+.comparison .splits > * {
+  padding: 4px 0 6px;
+  font-size: 14px;
+  display: grid;
+  justify-items: center;
+  line-height: 1.32;
+  background: var(--raise);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+.comparison .splits > div { background: none; }
+.comparison .splits span:first-child { font-size: 12px; color: #c3cbd8; font-weight: 650; }
+.comparison .splits b { margin-top: 2px; }
+.comparison .splits [aria-pressed=true] {
+  border-color: #99a7bc;
+  background: #222b39;
+}
+.comparison .coach {
+  padding: 8px 0 0;
+  min-height: 3.5em;
+  color: #d4dbe5;
+}
+.tc-track {
+  grid-area: track;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: radial-gradient(ellipse, #17212e, #10141c 75%);
+}
+.tc-views { display: flex; }
+.tc-views button {
+  flex: 1;
+  border-width: 0 0 2px;
+  border-radius: 0;
+  padding: 0 4px;
+  color: #b4c1d5;
+}
+.tc-views button[aria-pressed=true] {
+  color: white;
+  border-color: var(--accent);
+  font-weight: 650;
+}
+.tc-diagram { position: relative; min-height: 160px; flex: 1; }
+.tc-diagram svg { position: absolute; inset: 10px 0; height: calc(100% - 20px); }
+.tc-map { cursor: crosshair; }
+.tc-map .tc-road path {
+  stroke: currentColor;
+  stroke-width: 9px;
+  vector-effect: non-scaling-stroke;
+}
+.tc-map .tc-you { filter: drop-shadow(0 0 12px #ff805499); }
+.tc-map .tc-them { filter: drop-shadow(0 0 12px #69d4ff77); }
+.tc-zoom .tc-you, .tc-zoom .tc-them { stroke: currentColor; }
+.tc-annotation {
+  display: block;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 650;
+  padding-top: 10px;
+}
+.tc-diagram .tc-zoom { inset: 28px 0 8px; height: calc(100% - 36px); }
+.tc-zoom .tc-trajectory { vector-effect: non-scaling-stroke; stroke-width: 3; }
+.tc-zoom .tc-them .tc-trajectory { stroke-dasharray: 6 5; }
+.tc-zoom .tc-you circle { fill: var(--you); stroke: white; stroke-width: .8; }
+.tc-sections { display: flex; gap: 2px; cursor: pointer; }
+.tc-sections i {
+  flex: 1;
+  min-width: 0;
+  height: 7px;
+  background: currentColor;
+  opacity: .65;
+  border-radius: 1px;
+}
+.tc-sections i:nth-child(8n+9) { margin-left: 3px; }
+.tc-sections i.active { outline: 2px solid white; opacity: 1; }
+.tc-caption { color: #bec9d9; margin-top: 9px; font-size: 12px; min-height: 2.8em; }
+.tc-navigate {
+  grid-area: nav;
+  align-self: center;
+}
+.tc-navigate input { display: block; }
+.tc-navigate output { color: #dee5f2; }
+.tc-jumps { display: grid; grid-template-columns: 44px auto auto; gap: 5px; }
+.tc-jumps button { padding: 4px; border-color: #3a4557; }
+.tc-jumps .braking { background: var(--raise); }
+.tc-jumps .tc-back { font-size: 18px; }
+.comparison .readout {
+  grid-area: read;
+  display: grid;
+  grid-template-columns: 1.5fr 1fr 1fr;
+  align-items: baseline;
+  border-bottom: 1px solid var(--line);
+}
+.comparison .readout > * { border-top: 1px solid var(--line); padding: 2px 4px; }
+.comparison .readout > span { color: #c5ccda; }
+.comparison .readout > b { text-align: right; }
+.comparison .readout > b:nth-child(3n-1) { color: var(--you); }
+.comparison .readout > b:nth-child(3n) { color: var(--them); }
+.tc-gap { grid-area: gap; }
+.tc-speed { grid-area: speed; }
+.tc-accel { grid-area: accel; }
+.tc-chart {
+  display: grid;
+  grid-template-columns: 38px 1fr;
+  user-select: none;
+  gap: 2px;
+}
+.tc-heading {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 650;
+}
+.tc-heading small { color: #b2bfd4; font-size: 12px; font-weight: 500; }
+.tc-heading strong { font-size: 16px; }
+.tc-axis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #b4c1d5;
+}
+.tc-chart svg { height: clamp(76px, 11dvh, 132px); cursor: crosshair; touch-action: pan-y; }
+.tc-chart path { vector-effect: non-scaling-stroke; }
+.tc-curve {
+  fill: none;
+  stroke-width: 2px;
+  stroke-linejoin: round;
+}
+.tc-curve.tc-you, .tc-curve.tc-them { stroke: currentColor; }
+.tc-curve.tc-them { stroke-dasharray: 4 3; }
+.tc-ticks {
+  grid-column: 2;
+  display: flex;
+  color: var(--muted);
+  font-size: 11px;
+  justify-content: space-around;
+}
+.tc-note { grid-area: note; }
+@media (hover: hover) {
+  .comparison button:hover { background-color: #222b39; }
+}
+@media (max-width: 770px) {
+  dialog:has(.comparison) {
+    width: 100vw;
+    max-height: 100dvh;
+    border-radius: 0;
+    padding: var(--top) 12px calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+  dialog:has(.comparison) > .row {
+    top: calc(-1 * var(--top));
+    padding: calc(3px + var(--top)) 12px 3px;
+    margin: calc(-1 * var(--top)) -12px 0;
+  }
+  .comparison {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "pick" "times" "track" "nav" "read" "gap" "speed" "accel" "note";
+    padding-top: 8px;
+  }
+  .tc-track { padding: 0 10px 7px; }
+  .tc-diagram { min-height: clamp(145px, 22dvh, 220px); }
+  .tc-map .tc-road path { stroke-width: 6px; }
+  .tc-chart svg { height: 92px; }
+  .tc-pick { gap: 7px; }
+  .tc-pick label { font-size: 13px; }
+  .tc-pick select { padding: 6px; }
+  .comparison .coach { min-height: 4.85em; }
+  .tc-caption { min-height: 4.2em; }
+}
+@media (max-width: 395px), (min-width: 771px) and (max-width: 846px) {
+  .tc-totals strong { font-size: 18px; }
+  .tc-totals span { font-size: 12px; }
+  .tc-totals > div { padding: 0 0 0 6px; }
+  .tc-jumps button { font-size: 13px; }
+  .tc-pick label { font-size: 12px; }
+}
+@media (max-width: 350px) {
+  .tc-totals strong { font-size: 16px; }
+  .tc-totals span { font-size: 11px; }
+  .tc-pick label { max-width: 62px; white-space: normal; }
+  .tc-jumps button { font-size: 12px; }
+}

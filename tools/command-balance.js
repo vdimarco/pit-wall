@@ -19,11 +19,11 @@ for (let day = 361; day < 361 + days; day++) for (let race = 0; race < 10; race+
   const laps = raceLaps(geometry(info.trackId));
   const sim = raceDay(info, laps, `command-${info.number}`);
   const track = Array.from({ length: laps }, (_, i) => ({ lap: i + 1, rain: sim.weatherAt(i + 1).rain, neutral: sim.neutral(i + 1) }));
-  const session = ({ mode = () => 'normal', tyre = 'hard', pit = 'weather', grid = 10, ...build } = {}) => {
+  const session = ({ mode = () => 'normal', pace = () => 'balanced', tyre = 'hard', pit = 'weather', grid = 10, ...build } = {}) => {
     const compound = [tyre, 'inter', 'wet'][info.weather.rain];
     let stopped = false;
     const calls = track.map((lap, i) => {
-      const call = { mode: mode(lap) };
+      const call = { mode: mode(lap), pace: pace(lap) };
       if (i && pit !== 'stay' && lap.rain !== track[i - 1].rain) {
         call.pit = [laps - i > 7 ? 'hard' : 'medium', 'inter', 'wet'][lap.rain];
         stopped = true;
@@ -47,6 +47,9 @@ for (let day = 361; day < 361 + days; day++) for (let race = 0; race < 10; race+
     noStop: session({ pit: 'stay' }), soft: session({ tyre: 'soft', pit: 'stay' }),
     medium: session({ tyre: 'medium' }), half: session({ tyre: 'medium', pit: 'half' }),
     early: session({ tyre: 'medium', pit: 'early' }),
+    protectPace: session({ pace: () => 'protect' }), attackPace: session({ pace: () => 'attack' }),
+    lateAttack: session({ pace: ({ lap }) => lap > laps - 2 ? 'attack' : 'balanced' }),
+    career: session({ development: { wing: 3, turbo: 3, factory: 3, crew: 3, signed: true } }),
     gentle: session({ attack: 1 }), attack: session({ attack: 5 }),
     pole: session({ grid: 1 }), pricey: session({ car: { ...car, driver: 'vasquez' } }),
     tuned: session({ ...fastest, attack: 2, grid: 1, mode: pushGreen }),
@@ -76,6 +79,10 @@ compare('noStop', 'normal', r => r.change);
 compare('early', 'half', r => r.safety && !r.info.weather.rain);
 compare('half', 'medium', r => !r.change && !r.info.weather.rain);
 compare('half', 'normal', r => !r.change && !r.info.weather.rain);
+compare('protectPace', 'normal');
+compare('attackPace', 'normal');
+compare('lateAttack', 'normal');
+compare('career', 'normal');
 compare('gentle', 'attack');
 compare('pricey', 'normal');
 compare('pole', 'normal');

@@ -85,17 +85,39 @@ export function createShow(canvas, { tier = tierFor() } = {}) {
   // ---- where the car is and how it sits at one moment ----
   // The field runs in one line on the racing line, the way cars do at speed. It leaves the start in grid order,
   // two by two, and closes up or stretches out until every car crosses the line at its real gap to you.
-  const gapsAt = (t) => spread(field, lap, world.c.length, t);
+  let commandGaps, offsets;
+  const gapsAt = (t) => {
+    if (!commandGaps) return spread(field, lap, world.c.length, t);
+    // Allow rivals to pull alongside. Separate bunched cars on the same
+    // side of the road, without changing the timing tower's intervals.
+    if (offsets) return offsets;
+    offsets = new Map();
+    const sorted = field.map(q => [q, commandGaps.get(q.team.grid)]).sort((a, b) => a[1] - b[1]);
+    let previous = -Infinity;
+    for (const [q, distance] of sorted) {
+      previous = Math.max(previous + 7, distance);
+      offsets.set(q, previous);
+    }
+    return offsets;
+  };
   const settled = (s) => (rivals?.[0]?.fixed ? 0 : 1 - smooth(60, 520, s)); // from the grid columns on to the racing line, gently
   const carAt = (t) => { const s = lap.distance(t); return onRoad(s, 1.9 * settled(s)); };
   function onRoad(s0, lane) {
-    const { c } = world; const s = c.wrap(s0); const put = (x) => { const l = c.at(x).line; return clamp(l + lane, -5.6, 5.6); }; const p = c.at(s, put(s)); const b0 = c.at(s - 3.2, put(s - 3.2)); const b1 = c.at(s + 3.2, put(s + 3.2));
+    const { c } = world; const s = c.wrap(s0); const put = (x) => { const l = c.at(x).line; return clamp((commandGaps ? Math.min(l, 2.5) : l) + lane, -5.6, 5.6); }; const p = c.at(s, put(s)); const b0 = c.at(s - 3.2, put(s - 3.2)); const b1 = c.at(s + 3.2, put(s + 3.2));
     const { v, accel, side, curv } = ride.at(s);
     const open = world.rain ? 0 : c.drs.some((z) => c.wrap(s - z.from) < z.length) ? 1 : 0; const buzz = Math.sin(s * 0.11) * 0.0011 + Math.sin(s * 0.047 + 1) * 0.0014; // long, shallow waves: a stiff car floats a few millimetres, it does not hop
     return { s, v, p, x: p.x, y: p.y, z: p.z, yaw: -Math.atan2(b1.z - b0.z, b1.x - b0.x), climb: Math.atan2(b1.y - b0.y, 6.4), pose: { rolled: s / 0.36, steer: clamp(-curv * 3.9, -0.3, 0.3), open, speed: v, roll: side * 0.0007, pitch: -accel * 0.00055, heave: buzz * clamp(v / 60, 0, 1), rain: world.rain > 0 } };
   }
   // the same lap, driven early or late; before the start and after the line it runs on into the next lap
-  const otherAt = (q, time, gaps = gapsAt(time)) => { const s = lap.distance(time) + gaps.get(q); return onRoad(s, (q.slot % 2 ? -1.9 : 1.9) * settled(Math.max(0, lap.distance(time)))); };
+  const otherAt = (q, time, gaps = gapsAt(time)) => {
+    const lead = gaps.get(q);
+    const s = lap.distance(time) + lead;
+    let lane = (q.slot % 2 ? -1.9 : 1.9) * settled(Math.max(0, lap.distance(time)));
+    if (commandGaps) {
+      lane = 3 * (1 - smooth(9, 30, Math.abs(lead)));
+    }
+    return onRoad(s, lane);
+  };
   const turn = new THREE.Quaternion(); const tilt = new THREE.Euler(); const one = new THREE.Vector3(1, 1, 1); const SEEN = { phone: 420, desk: 900 }[tier];
   // the cars the camera can see, or whose shadow it might; the onboard view also needs the ones in its mirrors
   const ahead = new THREE.Vector3(); let looksBack = false;
@@ -144,9 +166,27 @@ export function createShow(canvas, { tier = tierFor() } = {}) {
     const read = (a, s) => { const f = c.wrap(s) / step; const i = Math.floor(f) % n; return a[i] + (a[(i + 1) % n] - a[i]) * (f - Math.floor(f)); };
     return { at: (s) => ({ v: read(v, s), accel: read(accel, s), side: read(side, s), curv: read(curv, s) }) };
   }
-  function setLap({ trace, seconds }) { world.grass?.forget(); lap = lapClock(trace, world.c.length, seconds); ride = smoothRide(lap, world.c); direct(); lastShot = null; }
+  function setLap({ trace, seconds }) { commandGaps = null; world.grass?.forget(); lap = lapClock(trace, world.c.length, seconds); ride = smoothRide(lap, world.c); direct(); lastShot = null; }
 
   // ---- one frame of the show; sec is show time, dt the step since the last frame ----
+  // Continuous onboard or chase coverage. Refresh nearby scenery in short
+  // sections, keeping time continuous through every corner and braking zone.
+  function commandFrame({ lap: clock, t, gaps }, kind, dt) {
+    commandGaps = gaps;
+    offsets = null;
+    if (lap !== clock || shots[0]?.kind !== kind) {
+      lap = clock;
+      ride = smoothRide(lap, world.c);
+      lastShot = null;
+      world.grass?.forget();
+      shots = [];
+      for (let from = 0; from < lap.total; from += 4) {
+        shots.push({ kind, from, at: from, to: Math.min(from + 4, lap.total), cam: CAMS[kind]() });
+      }
+      shots.total = lap.total;
+    }
+    frame(t, dt);
+  }
   function frame(sec, dt = 1 / 60) {
     if (!lap || !car) return null; onTrack(); if (!others) makeOthers(); for (const o of [...others, ...(pack ? [pack] : [])]) { if (o.root.parent !== world.scene) world.scene.add(o.root); o.root.visible = true; } const at = clamp(sec, 0, shots.total - 1e-4); const shot = shots.findLast((q) => q.at <= at) ?? shots[0]; const t = shot.from + at - shot.at; const cut = shot !== lastShot; lastShot = shot;
     const aimAt = (time) => { const k = { ...carAt(time), t: time }; putCar(k, sec); const fov = shot.cam(k); camera.fov = fov; camera.near = CLOSE[shot.kind] ?? 1.3; camera.position.copy(eye); camera.up.set(0, 1, 0); camera.lookAt(aim); camera.updateProjectionMatrix(); camera.updateMatrixWorld(true); return k; };
@@ -179,7 +219,7 @@ export function createShow(canvas, { tier = tierFor() } = {}) {
   function idle(sec) { onTrack(); camera.near = 2; for (const o of [...(others ?? []), ...(pack ? [pack] : [])]) o.root.visible = false; if (world.tarmac) world.tarmac.uMirOn.value = 0; if (world.grass) world.grass.mesh.count = 0; const { c } = world; if (world.key.startsWith('harbour')) { if (bayAt?.key !== world.key) { let k = 0; c.z.forEach((z, i) => { if (z > c.z[k]) k = i; }); bayAt = { key: world.key, s: k * c.step }; } const a = c.at(bayAt.s - 150 + sec * 5.5); eye.set(a.x - 26, a.y + 33, a.z - 16); aim.set(a.x + 70, world.land.level + 2, world.land.shore + 26); camera.fov = 44; camera.position.copy(eye); camera.up.set(0, 1, 0); camera.lookAt(aim); camera.updateProjectionMatrix(); camera.updateMatrixWorld(true); if (car) car.root.visible = false; world.near([eye], 210); if (world.air) { world.air.tick(sec, camera.position); world.air.mist.visible = false; } world.follow(new THREE.Vector3(a.x + 20, a.y, a.z)); world.tick(sec); film.render(world.scene, camera, { shutter: 0, weather: world.weather, time: sec }); if (car) car.root.visible = true; lastShot = null; return; } const s = c.wrap(c.length * 0.02 + sec * 11); const a = c.at(s, 12); const b = c.at(s + 170); eye.set(a.x, Math.max(world.land.ground(a.x, a.z), a.y) + (world.key.startsWith("harbour") ? 44 : 30), a.z); aim.set(b.x, b.y, b.z); camera.fov = 42; camera.position.copy(eye); camera.lookAt(aim); camera.updateProjectionMatrix(); camera.updateMatrixWorld(true); if (car) car.root.visible = false; if (world.air) { world.air.tick(sec, camera.position); world.air.mist.visible = false; } if (world.key.startsWith('dunes')) { const near = c.at(s + 95); world.follow(new THREE.Vector3(near.x, near.y, near.z)); } else world.follow(aim); world.tick(sec); film.render(world.scene, camera, { shutter: 0, weather: world.weather, time: sec }); if (car) car.root.visible = true; lastShot = null; }
   const half = new THREE.Vector2();
   function resize(w, h, ratio = Math.min(devicePixelRatio || 1, T.ratio)) { renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); film.resize(); renderer.getDrawingBufferSize(half); mirror.target.setSize(Math.max(4, half.x >> 1), Math.max(4, half.y >> 1)); lastShot = null; }
-  return { setWorld, setCar, setRivals, setLap, frame, idle, garage, resize, renderer, get length() { return shots.total ?? 0; }, get shots() { return shots; }, dispose() {
+  return { setWorld, setCar, setRivals, setLap, commandFrame, frame, idle, garage, resize, renderer, get length() { return shots.total ?? 0; }, get shots() { return shots; }, dispose() {
     dropWorld();
     car?.root.removeFromParent();
     if (bay) { disposeScenery(bay.scene); bay.env.dispose(); bay.key.shadow.dispose(); }

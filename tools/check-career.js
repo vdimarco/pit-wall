@@ -107,8 +107,70 @@ try {
   assert.equal(await credits(second), expected - 130);
   assert.match(await second.locator('.career-item').filter({ hasText: 'Front wing' }).innerText(), /Stage 2/);
   assert.match(await second.locator('.career-item').filter({ hasText: 'E. Lindqvist' }).innerText(), /Signed/);
+
+  // Play the actual five circuits. Only a first finish counts, even after a
+  // restart. Single steps let us use the real race order on any weather draw.
+  const rc = action => second.locator('[data-rc="' + action + '"]');
+  const command = async round => {
+    const response = second.waitForResponse(r => r.url() === base + '/api/command' && !r.request().postDataJSON().calls.length);
+    if (round) await second.locator('[data-act="command"]').filter({ hasText: 'Season 1 · R' + round + '/5' }).tap();
+    else await rc('again').tap();
+    const grid = await response;
+    const { development } = grid.request().postDataJSON();
+    assert.equal(development.wing, 2);
+    assert.equal(development.signed, true);
+    const { laps } = await grid.json();
+    const step = second.locator('[data-rc="step"]:enabled');
+    await step.waitFor();
+    assert.match(await second.locator('.rc-bulletin').textContent(), /0.08 s per green lap.*5% tyre wear/);
+    for (let n = 1; n <= laps; n++) {
+      await step.press('Enter');
+      if (n === laps) break;
+      await second.locator('.rc-strip > div:first-child b').filter({ hasText: new RegExp('^' + (n + 1) + ' /') }).waitFor();
+      if (n === 1 && round) assert.match(await second.locator('.rc-projection').textContent(), /As it stands/);
+    }
+    await rc('team').waitFor();
+    if (!round) {
+      await second.locator('.rc-practice').waitFor();
+      assert.equal(await second.locator('.rc-prize').count(), 0);
+      return;
+    }
+    const receipt = await second.locator('.rc-prize').innerText();
+    const [, points, purse] = receipt.match(/\+(\d+) pts? · \+(\d+) cr/);
+    assert.ok(Number(points) > 0);
+    expected += Number(purse);
+  };
+  expected -= 130;
+  await second.locator('.cup [data-act=grandprix]').tap();
+  await command(1);
+  await command(0);
+  await rc('team').tap();
+  assert.equal(await credits(second), expected);
+  await second.locator('.cup-results summary').tap();
+  assert.equal(await second.locator('.cup-results table:first-of-type tbody tr').count(), 10);
+  assert.equal(await second.locator('.cup-results .cup-you').count(), 1);
+  assert.ok(await second.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await second.locator('.cup [data-act=race]').tap();
+  await second.locator('.cup [data-act=grandprix]').tap();
+  for (let round = 2; round <= 5; round++) {
+    await command(round);
+    await rc(round === 5 ? 'team' : 'next').tap();
+  }
+  assert.equal(await credits(second), expected);
+  assert.equal(submissions.length, 10, 'A command race spent a daily run');
+  await first.reload();
+  await nav(first, 'team');
+  assert.equal(await credits(first), expected);
+  assert.match(await first.locator('.series-history').innerText(), /1 season complete/);
+  assert.match(await first.locator('.cup-next').innerText(), /Season 2 · Round 1/);
+  await first.locator('.cup-results summary').tap();
+  assert.equal(await first.locator('.cup-results table:last-of-type tbody tr').count(), 5);
+  for (const [width, height] of [[320, 568], [1024, 768]]) {
+    await first.setViewportSize({ width, height });
+    assert.ok(await first.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  }
   assert.deepEqual(errors, []);
-  console.log('Career passed · two tabs, ten runs, repeat prevention, shared upgrades and contract after reload');
+  console.log('Career passed · two tabs, ten daily runs, shared upgrades, five circuits, replay and saved championship');
 } finally {
   server.kill();
   await browser?.close();

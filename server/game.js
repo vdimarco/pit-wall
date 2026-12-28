@@ -202,7 +202,7 @@ export function createGame({ store, now = () => Date.now(), roundMs = 86_400_000
     if (!isRaceId(round) || dayOf(round) !== today()) throw new GameError('A new round has started. Check the new track first.', 409);
     const slot = Number.isInteger(grid) && grid >= 1 && grid <= GRID ? grid : GRID;
     try {
-      return runCommand({ ...cleanInput('long', body), calls }, roundInfo(round), { team, color, grid: slot });
+      return runCommand({ ...cleanInput('long', body), calls, development: body.development }, roundInfo(round), { team, color, grid: slot });
     } catch (error) {
       throw new GameError(error.message);
     }

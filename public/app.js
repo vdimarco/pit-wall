@@ -4,7 +4,7 @@ import { longRun } from './longrun.js';
 import { watchVersion, sameRelease } from './reload.js';
 import { mountStage, playStage, skipStage, stageLive } from './stage.js';
 import { engineRisk, stintPreview } from './risk.js';
-import { recordResult, careerView, careerAction } from './career.js';
+import { recordResult, careerEntry, careerView, careerAction } from './career.js';
 import { mergeGarage, mergeHistory, openGarage, runInput, loadInput, sameRun, shiftLap, addStop, removeStop } from './garage.js';
 
 const $app = document.querySelector('#app');
@@ -340,24 +340,30 @@ function soundPanel() {
 function commandLink() {
   if (ui.event !== 'race' || !state.round.gp || ui.live || ui.busy) return '';
   const over = cost() > state.catalog.budget;
+  const entry = careerEntry(state, draft);
   return `<div class="practice-entry">
     <button data-act="${over ? 'tab' : 'command'}" ${over ? 'data-id="car"' : ''}>
-      <span><b>Race command</b><small>${over ? `${budgetLabel()} · Adjust car` : 'Call stops and engine modes live'}</small></span>
-      <strong>Free practice</strong>${arrow}</button>
+      <span><b>Race command</b><small>${over ? `${budgetLabel()} · Adjust car` : 'Live strategy · No daily runs used'}</small></span>
+      <strong>${entry.eligible ? `Season ${entry.season} · R${entry.round}/${entry.rounds}` : 'Practice'}</strong>${arrow}</button>
     <div class="gp-risk"><span>Scored GP</span>${riskPreview()}</div></div>`;
 }
 
 async function command() {
   ui.command = true;
   const input = runInput('race', draft);
-  const exit = () => {
+  const exit = destination => {
     ui.command = false;
+    if (destination === 'team') actions.tab({ id: 'team' });
+    if (Number.isInteger(destination)) {
+      actions.race({ id: destination }).catch(e => toast(e.message));
+      return;
+    }
     render();
     $app.querySelector('[data-act=command]')?.focus({ preventScroll: true });
   };
   try {
     const { startCommand } = await import('./command.js');
-    const simulate = calls => api('command', { round: input.round, grid: state.round.gp.grid, car: input.car,
+    const simulate = (calls, development) => api('command', { development, round: input.round, grid: state.round.gp.grid, car: input.car,
       setup: input.setup, compound: input.stints[0].compound, attack: input.attack, calls });
     $app.querySelector('#stage')?.replaceChildren();
     await startCommand({ state, input, simulate, exit });
@@ -565,7 +571,7 @@ function keepFocus() {
 
 function render() {
   const restoreFocus = keepFocus();
-  const views = { track: trackView, car: carView, setup: setupView, standings: standingsView, league: leagueView, team: () => careerView(state) };
+  const views = { track: trackView, car: carView, setup: setupView, standings: standingsView, league: leagueView, team: () => careerView(state, draft) };
   const extra = ui.tab === 'standings' ? '<button class="plain wide" data-act="tab" data-id="league">Leagues and invites</button>' : '';
   $app.dataset.view = ui.tab;
   $app.classList.toggle('racing', !!ui.live);
@@ -966,7 +972,7 @@ async function boot() {
   }
 }
 // this number and --screens in style.css change together
-if (sameRelease('7')) boot();
+if (sameRelease('8')) boot();
 
 watchVersion({
   safe: () => !locked() && !dialog.open && !stageLive() && !document.activeElement?.matches('input[type=text], select'),
