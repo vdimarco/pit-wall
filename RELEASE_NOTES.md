@@ -4,13 +4,24 @@
 
 Open pages update themselves. If yours looks old, reload it once.
 
-## Latest update: clearer tracks and a fuller running order
+## Latest update: a whole new look
 
-- **Tarmac looks like tarmac.** Sunlit road no longer turns the colour of sand in long trackside shots.
-- **A clear view in the desert.** Tall grass no longer hides the cars from the low camera at Qasr Sands.
+- **Every race is a poster.** The circuit fills your screen, with your own car on the start straight, and lends its colours to the page.
+- **Your garage wears your colour.** The Car, Setup and sign-up screens are painted for your team.
+- **Setup is a mixing desk.** Seven faders side by side, with an arrow over each one your driver wants moved.
+- **Choose parts side by side.** Pick a slot, compare the options and see the price change, with no scrolling.
+- **Your numbers sit over the main button** on every screen: position, gap, best, budget and runs left.
+- **Your lap time is the headline** after a run, with the sectors and the radio under it. Tap the arrow beside the events for the full story of a race.
+- **Standings show the gaps.** The shorter a team's bar, the further behind it is.
 - **More life on track.** Cars lift sand at Qasr Sands and smoke their tyres under hard braking.
 - **Lakes and the sea mirror their banks** on computers, and a low sun throws beams through the trees.
 - **Each circuit has its own colour.** Kerbs have ribs, and wheel ruts show where cars run wide.
+- **Sideways and on a computer**, the menu and your numbers stay in a header over two columns.
+
+## 28 December: clearer tracks and a fuller running order
+
+- **Tarmac looks like tarmac.** Sunlit road no longer turns the colour of sand in long trackside shots.
+- **A clear view in the desert.** Tall grass no longer hides the cars from the low camera at Qasr Sands.
 - **Retired cars are listed.** The Grand Prix running order shows who is out, and says how many teams don't fit when the board is long.
 - **Setup fits on one normal phone screen**, with far less scrolling on small phones.
 - **Bigger buttons** for changing race and opening your team earnings.

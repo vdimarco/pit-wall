@@ -115,7 +115,9 @@ function tick(now) {
     if (!show || !haveCar) return;
     const still = motion.matches;
     const garage = wanted.view !== undefined;
+    if (!el.clientWidth) return; // hidden on this screen: a change of size wakes it
     if (!still && now - last < (garage ? 15 : 32)) return wake();
+    const step = Math.min(0.1, (now - last) / 1000);
     last = now;
     const t = Math.min(45, Math.max(0, (now - began) / 1000));
     if (garage) {
@@ -124,7 +126,7 @@ function tick(now) {
         el.style.visibility = '';
         el.parentNode.classList.add('on');
       }
-    } else if (have) show.idle(still ? 0 : t);
+    } else if (have) show.poster(still ? 0 : t, step);
     if (--settle > 0 || (!still && (garage || t < 45))) wake();
   } catch (error) {
     if (show) no3D(error);

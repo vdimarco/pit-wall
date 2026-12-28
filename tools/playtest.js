@@ -108,15 +108,17 @@ try {
   assert.equal(await page.locator('.calendar button').count(), 10);
   await page.locator('dialog [data-id="9"]').tap();
   await visible('.picker:not([disabled])');
-  await page.waitForFunction(() => document.querySelector('.picker')?.textContent.includes('10 / 10'));
+  await page.waitForFunction(() => document.querySelector('.picker')?.textContent.includes('10 of 10'));
   await page.locator('.picker').tap();
   await page.locator('dialog [data-id="0"]').tap();
-  await page.waitForFunction(() => document.querySelector('.picker')?.textContent.includes('1 / 10'));
+  await page.waitForFunction(() => document.querySelector('.picker')?.textContent.includes('Race 1 of'));
   await nav('setup');
   assert.equal(Number(await slider.inputValue()), initial + 1);
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  await nav('track');
   await select('event', 'race').tap();
+  await nav('setup');
   const wear = page.locator('.wear-line');
   await page.locator('#attack').press('Home');
   const gentle = await wear.textContent();
