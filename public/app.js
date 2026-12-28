@@ -1,5 +1,5 @@
 import { podium, trackMap, telemetry, lapChart, carArt, helmet } from './graphics.js';
-import { CHOICES, chosen, choose, volumeOf, setVolume } from './sound.js';
+import { CHOICES, chosen, choose, volumeOf, setVolume, engineOff } from './sound.js';
 import { longRun } from './longrun.js';
 import { watchVersion, sameRelease } from './reload.js';
 import { mountStage, playStage, skipStage, stageLive } from './stage.js';
@@ -318,10 +318,21 @@ const racePicker = (day = 'today') => {
     <button data-act="race" data-id="${race + 1}" aria-label="Next race" ${race < races - 1 && !ui.loading ? '' : 'disabled'}>›</button></div>`;
 };
 
-const soundPanel = () => `<button data-act="sound" aria-expanded="${!!ui.sound}">Sound & replay</button>
-  ${ui.sound ? `<div class="card"><label class="row">Auto replay<input type="checkbox" id="auto" ${ui.auto && !noMotion() ? 'checked' : ''} ${noMotion() ? 'disabled' : ''}></label>${noMotion() ? '<p class="small muted">Off while reduced motion is on. You can still watch a replay.</p>' : ''}${['music', 'engine'].map((kind) => `<h2>${kind === 'music' ? 'Music' : 'Engine'}</h2><div class="picks">
-    ${[['off', { name: 'Off', about: 'Silence' }], ...Object.entries(CHOICES[kind])].map(([id, c]) => `<button data-act="sound" data-kind="${kind}" data-id="${id}" aria-pressed="${chosen(kind) === id}"><b>${c.name}</b><span class="small muted">${c.about}</span></button>`).join('')}</div>
-    <label class="row small muted">Volume<input type="range" data-volume="${kind}" min="0" max="100" value="${volumeOf(kind)}"></label>`).join('')}</div>` : ''}`;
+function soundPanel() {
+  const toggle = `<button data-act="sound" aria-expanded="${!!ui.sound}">Sound & replay</button>`;
+  if (!ui.sound) return toggle;
+  const group = (kind, title) => {
+    const options = [['off', { name: 'Off', about: 'Silence' }], ...Object.entries(CHOICES[kind])];
+    return `<h2>${title}</h2>
+      ${kind === 'engine' ? '<p class="small muted">Tap an engine to hear a launch, gear changes and braking.</p>' : ''}
+      <div class="picks">${options.map(([id, c]) => `<button data-act="sound" data-kind="${kind}" data-id="${id}" aria-pressed="${chosen(kind) === id}"><b>${c.name}</b><span class="small muted">${c.about}</span></button>`).join('')}</div>
+      <label class="row small muted">Volume<input aria-label="${title} volume" type="range" data-volume="${kind}" min="0" max="100" value="${volumeOf(kind)}"></label>`;
+  };
+  return `${toggle}<div class="card">
+    <label class="row">Auto replay<input type="checkbox" id="auto" ${ui.auto && !noMotion() ? 'checked' : ''} ${noMotion() ? 'disabled' : ''}></label>
+    ${noMotion() ? '<p class="small muted">Off while reduced motion is on. You can still watch a replay.</p>' : ''}
+    ${group('engine', 'Engine')}${group('music', 'Music')}</div>`;
+}
 
 function commandLink() {
   if (ui.event !== 'race' || !state.round.gp || ui.live || ui.busy) return '';
@@ -851,7 +862,10 @@ const actions = {
   sound: (d) => {
     const restore = keepFocus();
     const playback = d.kind && choose(d.kind, d.id);
-    if (!d.kind) ui.sound = !ui.sound;
+    if (!d.kind) {
+      ui.sound = !ui.sound;
+      if (!ui.sound) engineOff();
+    }
     document.querySelector('#sound').innerHTML = soundPanel();
     restore();
     return playback;
@@ -865,6 +879,7 @@ document.addEventListener('click', async (e) => {
   const act = button.dataset.act;
   if (act === 'skip') return skipStage();
   if (locked()) return;
+  if (ui.sound && act !== 'sound') engineOff();
   if (dialog.open) dialog.close();
   if (act === 'close') return;
   try {
@@ -947,7 +962,7 @@ async function boot() {
   }
 }
 // this number and --screens in style.css change together
-if (sameRelease('5')) boot();
+if (sameRelease('6')) boot();
 
 watchVersion({
   safe: () => !locked() && !dialog.open && !stageLive() && !document.activeElement?.matches('input[type=text], select'),

@@ -18,6 +18,11 @@ const FILES = {
   '/garage.js': ['garage.js', 'text/javascript'],
   '/graphics.js': ['graphics.js', 'text/javascript'],
   '/music.js': ['music.js', 'text/javascript'], '/engine.js': ['engine.js', 'text/javascript'], '/longrun.js': ['longrun.js', 'text/javascript'], '/reload.js': ['reload.js', 'text/javascript'], '/stage.js': ['stage.js', 'text/javascript'],
+  '/audio/exhaust.wav': ['audio/exhaust.wav', 'audio/wav'],
+  '/audio/shift.wav': ['audio/shift.wav', 'audio/wav'],
+  '/audio/v6.wav': ['audio/v6.wav', 'audio/wav'],
+  '/audio/v8.wav': ['audio/v8.wav', 'audio/wav'],
+  '/audio/v10.wav': ['audio/v10.wav', 'audio/wav'],
   '/sound.js': ['sound.js', 'text/javascript'],
   '/style.css': ['style.css', 'text/css'],
   // The Vercel build copies these into public/lib. Locally use the installed version directly.
@@ -31,7 +36,7 @@ const game = createGame({ store: sqliteStore(process.env.PITWALL_DB ?? new URL('
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const send = (status, type, data) => {
-    res.writeHead(status, { 'content-type': `${type}; charset=utf-8`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+    res.writeHead(status, { 'content-type': type === 'audio/wav' ? type : `${type}; charset=utf-8`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
     res.end(data);
   };
   if (req.method === 'GET') {

@@ -10,7 +10,7 @@ A phone-first racing manager. No driving: you buy parts, set up the car, call th
     npm run balance
     node tools/circuits.mjs
 
-For browser checks, run `npx playwright install chromium` or set `CHROMIUM_PATH` to an installed Chromium executable. `npm run playtest` plays all four modes on a temporary in-memory server with WebGL off. `npm run playtest -- --gpu` requires hardware WebGL and checks the same journey in 3D. Both include starting a team, a complete Race Command practice and a Hot Lap telemetry comparison. `npm run playtest:career` checks upgrades, rewards and run history across two tabs. `npm run playtest:command` exercises late orders, a slow connection and recovery after a failed lap. `npm run balance:command` compares 16 practice strategies over 60 races.
+For browser checks, run `npx playwright install chromium` or set `CHROMIUM_PATH` to an installed Chromium executable. `npm run playtest` plays all four modes on a temporary in-memory server with WebGL off. `npm run playtest -- --gpu` requires hardware WebGL and checks the same journey in 3D. Both include starting a team, a complete Race Command practice and a Hot Lap telemetry comparison. `npm run playtest:audio` captures the browser's engine mix and checks for clipping, silence and playback after a pause. `npm run playtest:career` checks upgrades, rewards and run history across two tabs. `npm run playtest:command` exercises late orders, a slow connection and recovery after a failed lap. `npm run balance:command` compares 16 practice strategies over 60 races.
 
 ## Rules
 
@@ -30,7 +30,8 @@ For browser checks, run `npx playwright install chromium` or set `CHROMIUM_PATH`
 - After each run your driver reports what is costing time. Better drivers notice more (1 to 3 things).
 - Pause, resume or skip a replay with its on-screen controls. Escape skips. Sound & replay controls automatic playback. Reduced motion disables automatic playback. Browsers without accelerated WebGL get a circuit map with timing and replay controls.
 - A strip on every screen shows position, gap, best, budget and runs. Its numbers come from `place` in `/api/state`.
-- Turn the phone sideways for the landscape layout. Six music tracks and three engine sounds, all made live by the browser (`public/music.js`, `public/engine.js`), and open pages reload themselves when a new version is live.
+- Turn the phone sideways for the landscape layout. Open pages reload themselves when a new version is live.
+- Under **Race → Sound & replay**, tap V6 turbo, V8 or V10 to hear a launch, two upshifts and braking without using a run. Engine and music volumes are independent. Replays use your car’s gearing, speed and acceleration to mix the engine in Web Audio. The short loops and shift in `public/audio/` were edited from generated engine effects. Only the chosen engine and shared layers load.
 - Season points go to the top 10 human teams in each closed race. A team's best result of the day in each competition counts (last 30 days). Races 2 to 10 pay only when at least two teams entered.
 
 ## Hosting

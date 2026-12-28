@@ -1,5 +1,6 @@
 // One 3D view across all screens. The map replay shares its timing, controls and HUD.
-import { revsOf, engineAt, engineOff, racing } from './sound.js';
+import { engineAt, engineOff, racing } from './sound.js';
+import { powertrain } from './scene/powertrain.js';
 import { clock, mapReplay } from './scene/replay.js';
 
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -42,7 +43,11 @@ function fit() {
 }
 new ResizeObserver(fit).observe(el);
 motion.addEventListener('change', refresh);
-document.addEventListener('visibilitychange', () => { last = performance.now(); refresh(); });
+document.addEventListener('visibilitychange', () => {
+  last = performance.now();
+  live?.syncSound();
+  refresh();
+});
 
 async function prepare(host, want) {
   const stale = () => failed || want !== wanted || !host.isConnected;
@@ -158,7 +163,7 @@ function place(dot, map, share) {
   dot.setAttribute('cy', (a[1] + (b[1] - a[1]) * u).toFixed(2));
 }
 
-function hud({ map, trace, gears, seconds, team, color, sectors }, rivals, full, toggle) {
+function hud({ map, seconds, team, color, sectors }, rivals, full, toggle) {
   el.classList.toggle('map-mode', full);
   tv.style.setProperty('--board', rivals.length ? 'min(180px, 37%)' : '0px');
   tv.innerHTML = `<div class="tv-top"><button type="button" data-pause>Pause</button><button data-act="skip">Skip</button></div>
@@ -174,12 +179,11 @@ function hud({ map, trace, gears, seconds, team, color, sectors }, rivals, full,
   const pause = q('[data-pause]');
   pause.onclick = () => { pause.textContent = toggle() ? 'Resume' : 'Pause'; };
   let shown = -1;
-  return (f) => {
-    const i = Math.min(trace.length - 1, Math.floor(f.share * trace.length));
+  return (f, currentGear) => {
     if (seconds) text(time, clock(f.done ? seconds : f.lap, f.done));
     if (f.done) { time.classList.add('final'); pause.disabled = true; }
     text(speed, Math.round(f.speed));
-    text(gear, gears?.[i] ?? '');
+    text(gear, currentGear ?? '');
     if (trail) trail.setAttribute('stroke-dashoffset', 1 - f.share);
     place(me, map, f.share);
     for (const r of f.field) {
@@ -192,7 +196,6 @@ function hud({ map, trace, gears, seconds, team, color, sectors }, rivals, full,
       shown = n;
       parts.innerHTML = sectors.map((s, k) => `<span class="${k < n ? 'set' : ''}">S${k + 1}${k < n ? ` ${s.toFixed(3)}` : ''}</span>`).join('');
     }
-    return i;
   };
 }
 
@@ -201,8 +204,8 @@ export async function playStage(opts) {
   const host = document.querySelector('#stage');
   if (!host || !opts.trace?.length) return false;
   live?.end();
-  const { trace, gears } = opts, rivals = opts.rivals ?? [];
-  const revs = gears && revsOf(trace, gears);
+  const rivals = opts.rivals ?? [], length = wanted.round.track.length;
+  const drive = powertrain(opts, length, wanted.car.setup.gear);
   if (show && have) {
     try { show.setRivals(rivals); show.setLap(opts); } catch (error) { no3D(error); }
   }
@@ -210,24 +213,28 @@ export async function playStage(opts) {
   el.classList.add('live');
   fit();
   return new Promise((done) => {
-    let source = show, sec = 0, hold = 0, share = 0;
+    let source = show, sec = 0, hold = 0, share = 0, lastLap;
     const escape = (e) => { if (e.key === 'Escape') skipStage(); };
     const toggle = () => {
       live.paused = !live.paused;
-      if (live.paused) { engineOff(); racing(0); }
-      else { last = performance.now(); racing(source.length - sec); wake(); }
+      live.syncSound();
+      if (!live.paused) { last = performance.now(); wake(); }
       return live.paused;
     };
     let draw;
     live = {
       paused: false,
+      syncSound() {
+        if (this.paused || document.hidden || hold) { engineOff(); racing(0); }
+        else racing(Math.max(0, source.length - sec));
+      },
       useMap() {
-        source = mapReplay(opts, wanted.round.track.length);
+        source = mapReplay(opts, length);
         sec = source.atShare(share);
         if (el.parentNode !== host) host.append(el);
         draw = hud(opts, rivals, true, toggle);
         if (this.paused) tv.querySelector('[data-pause]').textContent = 'Resume';
-        else racing(source.length - sec);
+        this.syncSound();
         wake();
       },
       step(dt) {
@@ -239,9 +246,16 @@ export async function playStage(opts) {
         if (!this.paused) sec += dt;
         const frame = source.frame(sec, Math.max(dt, 1 / 120));
         share = frame.share;
-        const i = draw(frame);
-        if (frame.done) { engineOff(); hold = 0.001; }
-        else if (revs && !this.paused) engineAt(revs[i], trace[Math.min(i + 1, trace.length - 1)] >= trace[i]);
+        const motor = drive(frame);
+        draw(frame, motor?.gear);
+        if (frame.done) { hold = 0.001; this.syncSound(); }
+        else if (motor && !this.paused) {
+          // Some TV cuts skip whole corners. A continuous change of camera,
+          // however, should preserve a shift that happens across the cut.
+          const jump = !!frame.cut && lastLap !== undefined && Math.abs(frame.lap - lastLap - dt) > 0.01;
+          engineAt(motor.revs, motor.load, motor.gear, jump);
+        }
+        lastLap = frame.lap;
       },
       end() {
         live = null;
@@ -255,11 +269,12 @@ export async function playStage(opts) {
         done(true);
       },
     };
-    if (show && have) draw = hud(opts, rivals, false, toggle);
-    else live.useMap();
+    if (show && have) {
+      draw = hud(opts, rivals, false, toggle);
+      live.syncSound();
+    } else live.useMap();
     document.addEventListener('keydown', escape);
     last = performance.now();
-    if (show) racing(source.length);
     wake();
   });
 }
