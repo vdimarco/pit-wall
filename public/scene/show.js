@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { buildCar } from './car.js';
 import { buildCircuit, lapClock } from './circuit.js';
+import { fieldOf, positions, spread } from './replay.js';
 import { PLACES, WET } from './place.js';
 import { buildSky } from './sky.js';
 import { shapeLand, buildLand, buildWater } from './land.js';
@@ -21,14 +22,41 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v)); const deg = 180 / Math.P
 export const TIERS = { phone: { reach: 0.05, ratio: 1.5, trees: 0.45, rain: 0.5, shadow: 2048, taps: 8, samples: 2, grass: 4500, stands: 2, close: 2 }, desk: { reach: 1, ratio: 2, trees: 1, rain: 1, shadow: 4096, taps: 20, samples: 4, grass: 16000, stands: 6, close: 4 } };
 export const tierFor = () => (matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 700 ? 'phone' : 'desk');
 
+// A circuit owns its instanced buffers and tree detail levels. The cars travel
+// to the next circuit, so remove them before releasing the scenery.
+function disposeScenery(scene) {
+  const resources = new Set();
+  scene.traverse((o) => {
+    if (o.isInstancedMesh) o.dispose();
+    if (o.geometry) resources.add(o.geometry);
+    for (const geometry of o.userData.pair ?? []) resources.add(geometry);
+    for (const m of [o.material].flat()) if (m) {
+      if (m.map) resources.add(m.map);
+      resources.add(m);
+    }
+  });
+  for (const resource of resources) resource?.dispose();
+}
+
 export function createShow(canvas, { tier = tierFor() } = {}) {
   const T = TIERS[tier]; const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.setClearColor(0, 1); renderer.shadowMap.enabled = true; renderer.info.autoReset = false;
   const film = buildFilm(renderer, { samples: T.samples, taps: T.taps }); const camera = new THREE.PerspectiveCamera(30, 16 / 9, 0.25, 6500);
   let world = null; let blob = null; let others = null; let rivals = null; let field = []; let pack = null; let rivalKey = 'null'; const rear = { target: new THREE.WebGLRenderTarget(...(tier === 'desk' ? [640, 128] : [320, 64]), { type: THREE.HalfFloatType, samples: 2 }), camera: new THREE.PerspectiveCamera(13, 5, 1.2, 2600), glass: null, plain: null, tick: 0 }; rear.camera.layers.set(2); rear.glass = new THREE.MeshBasicMaterial({ map: rear.target.texture, fog: false, color: 0xc4ccd2 }); markCar(new THREE.Mesh(undefined, rear.glass)); const mirror = { target: new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), camera: new THREE.PerspectiveCamera() }; mirror.camera.layers.set(1); let car = null; let lap = null; let shots = []; let lastShot = null; const was = new THREE.Matrix4(); const move = new THREE.Matrix4(); const eye = new THREE.Vector3(); const aim = new THREE.Vector3();
 
+  function dropWorld() {
+    if (!world) return;
+    car?.root.removeFromParent();
+    for (const o of others ?? []) o.root.removeFromParent();
+    pack?.root.removeFromParent();
+    world.drop();
+    world = null;
+    lap = null;
+    shots = [];
+    film.cut();
+  }
   function setWorld({ track, id, rain }) {
-    const key = `${id}:${rain}`; if (world?.key === key) return; world?.drop();
+    const key = `${id}:${rain}`; if (world?.key === key) return; dropWorld();
     const c = buildCircuit(track, id); const place = PLACES[id]; const storm = place.sand && rain === 1; const wet = storm ? { sun: 3.4, sky: 0.9, fog: 0.00022 } : place.sand && rain ? { ...WET[2], fog: 0.0008 } : WET[rain]; const scene = new THREE.Scene(); const sky = buildSky(renderer, place, rain);
     scene.background = sky.texture; scene.environment = sky.env; scene.environmentIntensity = [0.75, 0.8, 0.95][rain]; scene.fog = new THREE.FogExp2(sky.horizon, wet.fog * 3);
     const land = shapeLand(c, place); const ground = buildLand(c, land, place, rain); scene.add(ground); const water = buildWater(land, sky, place, rain); if (water) scene.add(water);
@@ -41,17 +69,15 @@ export function createShow(canvas, { tier = tierFor() } = {}) {
     const right = new THREE.Vector3(0, 1, 0).cross(sky.sun).normalize(); const up = sky.sun.clone().cross(right).normalize(); const texel = (2 * R) / T.shadow;
     const follow = (p) => { const a = Math.round(p.dot(right) / texel) * texel; const b = Math.round(p.dot(up) / texel) * texel; const d = p.dot(sky.sun); sun.target.position.set(0, 0, 0).addScaledVector(right, a).addScaledVector(up, b).addScaledVector(sky.sun, d); sun.position.copy(sun.target.position).addScaledVector(sky.sun, 300); };
     film.settings.uExp.value = [0.76, 0.86, 0.95][rain];
-    world = { key, c, land, scene, weather: { clear: storm ? 0.7 : rain ? 0 : 1, sun: sky.sun, warm: new THREE.Color(place.warm) }, grass, tarmac: ground.userData.mirror, near(points, range) { trees.userData.near(points, range * T.reach); side.userData.near(points, range * 0.2); }, far() { side.userData.near([new THREE.Vector3(1e6, 0, 0)], 1); }, back: side.userData.back, follow, rain, air: wetAir, tick(t) { water?.userData.tick(t); trees.userData.tick(t); side.userData.tick(t); grass?.tick(t); }, sparks, drop() { scene.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material].flat()) if (m) { m.map?.dispose(); m.dispose(); } }); sun.shadow.map?.dispose(); sky.dispose(); } };
-    car?.root.removeFromParent(); for (const o of others ?? []) o.root.removeFromParent(); pack?.root.removeFromParent(); lap = null; shots = [];
+    world = { key, c, land, scene, weather: { clear: storm ? 0.7 : rain ? 0 : 1, sun: sky.sun, warm: new THREE.Color(place.warm) }, grass, tarmac: ground.userData.mirror, near(points, range) { trees.userData.near(points, range * T.reach); side.userData.near(points, range * 0.2); }, far() { side.userData.near([new THREE.Vector3(1e6, 0, 0)], 1); }, back: side.userData.back, follow, rain, air: wetAir, tick(t) { water?.userData.tick(t); trees.userData.tick(t); side.userData.tick(t); grass?.tick(t); }, sparks, drop() { disposeScenery(scene); sun.shadow.dispose(); sky.dispose(); } };
   }
   function setCar(spec) { if (car) { blob?.removeFromParent(); car.root.removeFromParent(); car.dispose(); } car = buildCar(spec); markCar(car.root); if (!blob) { const c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d'); g.filter = 'blur(7px)'; g.fillStyle = 'rgba(0,0,0,.8)'; g.fillRect(34, 38, 178, 52); g.fillStyle = '#000'; for (const x of [48, 212]) for (const y of [24, 104]) g.fillRect(x - 11, y - 8, 22, 16); const t = new THREE.CanvasTexture(c); const geo = new THREE.PlaneGeometry(6.5, 2.75); geo.rotateX(-Math.PI / 2); blob = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: t, color: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor })); blob.position.set(-0.05, 0.006, 0); blob.renderOrder = 2; } car.root.add(blob); reflect(car.root); }
   const reflect = (root) => root.traverse((o) => { if (o !== blob && !o.userData.shade) o.layers.enable(1); });
   // list: { team, color, over } for every other car, in seconds at the line (positive: behind you)
   function setRivals(list) { const key = JSON.stringify(list ?? null); if (key === rivalKey) return; rivalKey = key; rivals = list; for (const o of others ?? []) { o.root.removeFromParent(); o.dispose(); } others = null; }
   function makeOthers() {
-    const up = (rivals ?? []).filter((q) => !q.behind); const down = (rivals ?? []).filter((q) => q.behind); // both nearest first
     // slot 1 is the car in front, slot -1 the one behind; the field keeps this order, so nobody swerves round anybody
-    field = [...up.map((team, i) => ({ team, slot: i + 1 })), ...down.map((team, i) => ({ team, slot: -1 - i }))]; const near = [...field].sort((a, b) => Math.abs(a.slot) - Math.abs(b.slot) || b.slot - a.slot).slice(0, T.close);
+    field = fieldOf(rivals); const near = [...field].sort((a, b) => Math.abs(a.slot) - Math.abs(b.slot) || b.slot - a.slot).slice(0, T.close);
     others = near.map((q, i) => { const color = q.team.color; const o = buildCar({ car: { engine: ['kestrel', 'aurora', 'tornado'][i % 3], aero: ['blade', 'needle', 'anvil'][i % 3] }, setup: { fwing: 4 + i, rwing: 8 - i }, color, number: NUMBERS[i], ring: ['#ffd23f', '#ff4d4d', '#f4f4f4'][i % 3] }); markCar(o.root); const shade = blob.clone(); shade.userData.shade = true; o.root.add(shade); reflect(o.root); o.root.traverse((m) => m.layers.enable(2)); q.model = o; return { ...o, of: q }; });
     if (field.length > near.length && !pack) { pack = buildPack(24); if (tier === 'phone') pack.rest.castShadow = false; /* the painted body is shadow enough */ markCar(pack.root); pack.shade = new THREE.InstancedMesh(blob.geometry, blob.material, 24); pack.shade.renderOrder = 2; pack.shade.frustumCulled = false; pack.root.add(pack.shade); pack.root.traverse((m) => m.layers.enable(2)); pack.paint.layers.enable(1); pack.rest.layers.enable(1); }
   }
@@ -59,10 +85,7 @@ export function createShow(canvas, { tier = tierFor() } = {}) {
   // ---- where the car is and how it sits at one moment ----
   // The field runs in one line on the racing line, the way cars do at speed. It leaves the start in grid order,
   // two by two, and closes up or stretches out until every car crosses the line at its real gap to you.
-  const GRID = 0.27; const ROOM = 8.5; // seconds between grid slots; metres kept between two cars
-  const leadOf = (q, time) => { const g = q.slot * GRID; if (q.team.over === undefined) return g; if (q.team.fixed) return -q.team.over; const u = clamp(time / lap.total, 0, 1); return g + (-q.team.over - g) * u; };
-  // distance ahead of you in metres, with room kept car by car outwards from yours
-  function spread(time) { const s0 = lap.distance(time); const L = world.c.length; const out = new Map(); for (const way of [1, -1]) { let last = 0; for (let i = 1; ; i++) { const q = field.find((x) => x.slot === i * way); if (!q) break; const u = time + leadOf(q, time); const n = Math.floor(u / lap.total); let d = lap.distance(u - n * lap.total) + n * L - s0; d = way > 0 ? Math.max(d, last + ROOM) : Math.min(d, last - ROOM); last = d; out.set(q, d); } } return out; }
+  const gapsAt = (t) => spread(field, lap, world.c.length, t);
   const settled = (s) => (rivals?.[0]?.fixed ? 0 : 1 - smooth(60, 520, s)); // from the grid columns on to the racing line, gently
   const carAt = (t) => { const s = lap.distance(t); return onRoad(s, 1.9 * settled(s)); };
   function onRoad(s0, lane) {
@@ -72,12 +95,12 @@ export function createShow(canvas, { tier = tierFor() } = {}) {
     return { s, v, p, x: p.x, y: p.y, z: p.z, yaw: -Math.atan2(b1.z - b0.z, b1.x - b0.x), climb: Math.atan2(b1.y - b0.y, 6.4), pose: { rolled: s / 0.36, steer: clamp(-curv * 3.9, -0.3, 0.3), open, speed: v, roll: side * 0.0007, pitch: -accel * 0.00055, heave: buzz * clamp(v / 60, 0, 1), rain: world.rain > 0 } };
   }
   // the same lap, driven early or late; before the start and after the line it runs on into the next lap
-  const otherAt = (q, time, gaps = spread(time)) => { const s = lap.distance(time) + gaps.get(q); return onRoad(s, (q.slot % 2 ? -1.9 : 1.9) * settled(Math.max(0, lap.distance(time)))); };
+  const otherAt = (q, time, gaps = gapsAt(time)) => { const s = lap.distance(time) + gaps.get(q); return onRoad(s, (q.slot % 2 ? -1.9 : 1.9) * settled(Math.max(0, lap.distance(time)))); };
   const turn = new THREE.Quaternion(); const tilt = new THREE.Euler(); const one = new THREE.Vector3(1, 1, 1); const SEEN = { phone: 420, desk: 900 }[tier];
   // the cars the camera can see, or whose shadow it might; the onboard view also needs the ones in its mirrors
   const ahead = new THREE.Vector3(); let looksBack = false;
   function inShot(k) { const dx = k.x - eye.x; const dz = k.z - eye.z; if (Math.hypot(dx, dz) > SEEN) return false; if (looksBack) return true; ahead.copy(aim).sub(eye).setY(0).normalize(); const far = dx * ahead.x + dz * ahead.z; const off = Math.abs(dx * ahead.z - dz * ahead.x); return far > -14 && off < Math.max(0, far) * Math.tan((camera.fov / 2) / deg) * Math.max(1, camera.aspect) * 1.15 + 14; }
-  function putOthers(t, time) { const gaps = spread(t); const rest = []; for (const q of field) { const k = otherAt(q, t, gaps); const o = q.model; if (o) { o.root.position.set(k.x, k.y + 0.012, k.z); o.root.rotation.set(0, k.yaw, k.climb, 'YXZ'); o.pose({ ...k.pose, time: time + q.slot }); o.root.updateMatrixWorld(true); } else if (inShot(k)) rest.push({ matrix: new THREE.Matrix4().compose(new THREE.Vector3(k.x, k.y + 0.012, k.z), turn.setFromEuler(tilt.set(0, k.yaw, k.climb, 'YXZ')), one), color: q.team.color }); } if (pack) { pack.put(rest); pack.shade.count = rest.length; rest.forEach((q, i) => pack.shade.setMatrixAt(i, q.matrix.clone().multiply(low))); pack.shade.instanceMatrix.needsUpdate = true; } }
+  function putOthers(t, time, gaps) { const rest = []; for (const q of field) { const k = otherAt(q, t, gaps); const o = q.model; if (o) { o.root.position.set(k.x, k.y + 0.012, k.z); o.root.rotation.set(0, k.yaw, k.climb, 'YXZ'); o.pose({ ...k.pose, time: time + q.slot }); o.root.updateMatrixWorld(true); } else if (inShot(k)) rest.push({ matrix: new THREE.Matrix4().compose(new THREE.Vector3(k.x, k.y + 0.012, k.z), turn.setFromEuler(tilt.set(0, k.yaw, k.climb, 'YXZ')), one), color: q.team.color }); } if (pack) { pack.put(rest); pack.shade.count = rest.length; rest.forEach((q, i) => pack.shade.setMatrixAt(i, q.matrix.clone().multiply(low))); pack.shade.instanceMatrix.needsUpdate = true; } }
   const low = new THREE.Matrix4().makeTranslation(-0.05, 0.006, 0);
   // the wet road shows the world from under it: the scene drawn once more from a camera flipped through the road
   const nrm = new THREE.Vector3(); const spot = new THREE.Vector3(); const tip = new THREE.Vector3();
@@ -127,9 +150,12 @@ export function createShow(canvas, { tier = tierFor() } = {}) {
   function frame(sec, dt = 1 / 60) {
     if (!lap || !car) return null; onTrack(); if (!others) makeOthers(); for (const o of [...others, ...(pack ? [pack] : [])]) { if (o.root.parent !== world.scene) world.scene.add(o.root); o.root.visible = true; } const at = clamp(sec, 0, shots.total - 1e-4); const shot = shots.findLast((q) => q.at <= at) ?? shots[0]; const t = shot.from + at - shot.at; const cut = shot !== lastShot; lastShot = shot;
     const aimAt = (time) => { const k = { ...carAt(time), t: time }; putCar(k, sec); const fov = shot.cam(k); camera.fov = fov; camera.near = CLOSE[shot.kind] ?? 1.3; camera.position.copy(eye); camera.up.set(0, 1, 0); camera.lookAt(aim); camera.updateProjectionMatrix(); camera.updateMatrixWorld(true); return k; };
-    if (cut) { film.cut(); was.identity(); const pts = []; let far = 170; for (let i = 0; i < 4; i++) { const k = { ...carAt(shot.from + ((shot.to - shot.from) * i) / 3), t: shot.from + ((shot.to - shot.from) * i) / 3 }; shot.cam(k); const lens = shot.cam(k); pts.push(eye.clone()); far = Math.max(far, clamp((170 * 26) / lens, 170, tier === 'desk' ? 1000 : 380)); } world.near(pts, far); if (shot.kind === 'heli') world.far(); if (world.grass) { const n = shot.kind === 'drop' || shot.kind === 'wheel' || shot.kind === 'chase' || shot.kind === 'pod' || shot.kind === 'nose' ? 10 : 4; const eyes = Array.from({ length: n }, (_, i) => { const at2 = shot.from + ((shot.to - shot.from) * i) / (n - 1); shot.cam({ ...carAt(at2), t: at2 }); return eye.clone(); }); const a = carAt(shot.from).s; const b = carAt(shot.to).s; world.grass.plant(shot, eyes, Math.min(a, b), Math.max(a, b), clamp(far * 0.28, 48, 110)); } } const k = aimAt(t); world.follow(car.root.position); world.tick(sec); if (world.air) { world.air.tick(sec, camera.position); world.air.mist.visible = true; world.air.spray(t, [(age) => carAt(Math.max(0, t - age)), ...others.map((o) => (age) => otherAt(o.of, t - age))]); } world.sparks?.tick(t, [(age) => carAt(Math.max(0, t - age)), ...others.map((o) => (age) => otherAt(o.of, t - age))]); const spreadNow = spread(t); looksBack = shot.kind === 'pod'; putOthers(t, sec); drawRear(k, shot.kind === 'pod'); drawMirror(k); renderer.info.reset();
+    if (cut) { film.cut(); was.identity(); const pts = []; let far = 170; for (let i = 0; i < 4; i++) { const k = { ...carAt(shot.from + ((shot.to - shot.from) * i) / 3), t: shot.from + ((shot.to - shot.from) * i) / 3 }; const lens = shot.cam(k); pts.push(eye.clone()); far = Math.max(far, clamp((170 * 26) / lens, 170, tier === 'desk' ? 1000 : 380)); } world.near(pts, far); if (shot.kind === 'heli') world.far(); if (world.grass) { const n = shot.kind === 'drop' || shot.kind === 'wheel' || shot.kind === 'chase' || shot.kind === 'pod' || shot.kind === 'nose' ? 10 : 4; const eyes = Array.from({ length: n }, (_, i) => { const at2 = shot.from + ((shot.to - shot.from) * i) / (n - 1); shot.cam({ ...carAt(at2), t: at2 }); return eye.clone(); }); const a = carAt(shot.from).s; const b = carAt(shot.to).s; world.grass.plant(shot, eyes, Math.min(a, b), Math.max(a, b), clamp(far * 0.28, 48, 110)); } } const k = aimAt(t); world.follow(car.root.position); world.tick(sec); if (world.air) { world.air.tick(sec, camera.position); world.air.mist.visible = true; world.air.spray(t, [(age) => carAt(Math.max(0, t - age)), ...others.map((o) => (age) => otherAt(o.of, t - age))]); } world.sparks?.tick(t, [(age) => carAt(Math.max(0, t - age)), ...others.map((o) => (age) => otherAt(o.of, t - age))]); const spreadNow = gapsAt(t); looksBack = shot.kind === 'pod'; putOthers(t, sec, spreadNow); drawRear(k, shot.kind === 'pod'); drawMirror(k); renderer.info.reset();
     if (cut) was.copy(car.root.matrixWorld); move.copy(was).multiply(car.root.matrixWorld.clone().invert()); film.render(world.scene, camera, { carMove: move, shutter: Math.min(1, 0.013 / dt), weather: world.weather, time: sec, focus: eye.distanceTo(aim), open: OPEN[shot.kind] ?? 0 }); was.copy(car.root.matrixWorld);
-    return { lap: t, s: k.s, speed: k.v * 3.6, share: k.s / world.c.length, shot: shot.kind, cut, field: field.map((q) => { const d = spreadNow.get(q); return { team: q.team, slot: q.slot, lead: leadOf(q, t), share: world.c.wrap(k.s + d) / world.c.length }; }), done: sec >= shots.total };
+    const done = sec >= shots.total;
+    const share = done ? 1 : k.s / world.c.length;
+    return { lap: t, s: k.s, speed: k.v * 3.6, share, shot: shot.kind, cut,
+      field: positions(field, spreadNow, world.c.length, share, done ? 1 : t / lap.total), done };
   }
   // ---- between runs: a slow flight round the circuit ----
   // ---- the garage: the car alone under soft lights ----
@@ -141,11 +167,11 @@ export function createShow(canvas, { tier = tierFor() } = {}) {
     const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d'); g.fillStyle = '#2b2e33'; g.fillRect(0, 0, 512, 512); const q = g.createRadialGradient(256, 256, 40, 256, 256, 256); q.addColorStop(0, 'rgba(255,255,255,.08)'); q.addColorStop(1, 'rgba(0,0,0,.92)'); g.fillStyle = q; g.fillRect(0, 0, 512, 512); g.save(); g.filter = 'blur(9px)'; g.fillStyle = 'rgba(0,0,0,.85)'; g.fillRect(256 - 512 * 2.5 / 22, 256 - 512 * 0.72 / 22, 512 * 5 / 22, 512 * 1.44 / 22); g.restore(); g.fillStyle = 'rgba(0,0,0,.0)'; const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace;
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(22, 22), new THREE.MeshStandardMaterial({ map, roughness: 0.52, metalness: 0, envMapIntensity: 0.32 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
     const key = new THREE.SpotLight(0xfff4e6, 170, 20, 0.62, 0.8, 2); key.position.set(3.5, 7, 4.5); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.02; const rim = new THREE.SpotLight(0xbfd4ff, 190, 20, 0.7, 0.9, 2); rim.position.set(-5, 4.5, -5); scene.add(key, key.target, rim, rim.target);
-    const wall = new THREE.Mesh(new THREE.CylinderGeometry(11, 11, 6, 48, 1, true), new THREE.MeshStandardMaterial({ color: 0x1d2025, roughness: 0.8, side: THREE.BackSide, fog: false })); wall.position.y = 3; scene.add(wall); const strip = new THREE.Mesh(new THREE.CylinderGeometry(10.9, 10.9, 0.05, 64, 1, true), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 1.55, 1.7), side: THREE.BackSide, fog: false })); strip.position.y = 2.7; scene.add(strip); bay = { scene, floor };
+    const wall = new THREE.Mesh(new THREE.CylinderGeometry(11, 11, 6, 48, 1, true), new THREE.MeshStandardMaterial({ color: 0x1d2025, roughness: 0.8, side: THREE.BackSide, fog: false })); wall.position.y = 3; scene.add(wall); const strip = new THREE.Mesh(new THREE.CylinderGeometry(10.9, 10.9, 0.05, 64, 1, true), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 1.55, 1.7), side: THREE.BackSide, fog: false })); strip.position.y = 2.7; scene.add(strip); bay = { scene, floor, env, key };
   }
-  function garage(sec, view = 'car') {
+  function garage(sec, view = 'car', still = false) {
     if (!car) return; if (!bay) makeBay(); if (car.root.parent !== bay.scene) bay.scene.add(car.root); car.root.position.set(0, 0, 0); car.root.rotation.set(0, 0, 0); car.pose({ steer: 0.12, time: sec }); car.root.updateMatrixWorld(true);
-    const goal = VIEWS[view] ?? VIEWS.car; for (let i = 0; i < 6; i++) seat[i] += (goal[i] - seat[i]) * 0.09; const sway = Math.sin(sec * 0.22) * 0.32; const cs = Math.cos(sway); const sn = Math.sin(sway); eye.set(seat[3] + (seat[0] - seat[3]) * cs - seat[2] * sn, seat[1], (seat[0] - seat[3]) * sn + seat[2] * cs); aim.set(seat[3], seat[4], 0);
+    const goal = VIEWS[view] ?? VIEWS.car; for (let i = 0; i < 6; i++) seat[i] += (goal[i] - seat[i]) * (still ? 1 : 0.09); const sway = Math.sin(sec * 0.22) * 0.32; const cs = Math.cos(sway); const sn = Math.sin(sway); eye.set(seat[3] + (seat[0] - seat[3]) * cs - seat[2] * sn, seat[1], (seat[0] - seat[3]) * sn + seat[2] * cs); aim.set(seat[3], seat[4], 0);
     const held = film.settings.uExp.value; film.settings.uExp.value = 0.72; camera.near = 0.25; camera.fov = clamp(seat[5] * Math.max(1, 1.5 / camera.aspect), 10, 60); camera.position.copy(eye); camera.up.set(0, 1, 0); camera.lookAt(aim); camera.updateProjectionMatrix(); camera.updateMatrixWorld(true); film.render(bay.scene, camera, { shutter: 0 }); film.settings.uExp.value = held; lastShot = null;
   }
   const onTrack = () => { if (car && world && car.root.parent !== world.scene) world.scene.add(car.root); };
@@ -153,6 +179,16 @@ export function createShow(canvas, { tier = tierFor() } = {}) {
   function idle(sec) { onTrack(); camera.near = 2; for (const o of [...(others ?? []), ...(pack ? [pack] : [])]) o.root.visible = false; if (world.tarmac) world.tarmac.uMirOn.value = 0; if (world.grass) world.grass.mesh.count = 0; const { c } = world; if (world.key.startsWith('harbour')) { if (bayAt?.key !== world.key) { let k = 0; c.z.forEach((z, i) => { if (z > c.z[k]) k = i; }); bayAt = { key: world.key, s: k * c.step }; } const a = c.at(bayAt.s - 150 + sec * 5.5); eye.set(a.x - 26, a.y + 33, a.z - 16); aim.set(a.x + 70, world.land.level + 2, world.land.shore + 26); camera.fov = 44; camera.position.copy(eye); camera.up.set(0, 1, 0); camera.lookAt(aim); camera.updateProjectionMatrix(); camera.updateMatrixWorld(true); if (car) car.root.visible = false; world.near([eye], 210); if (world.air) { world.air.tick(sec, camera.position); world.air.mist.visible = false; } world.follow(new THREE.Vector3(a.x + 20, a.y, a.z)); world.tick(sec); film.render(world.scene, camera, { shutter: 0, weather: world.weather, time: sec }); if (car) car.root.visible = true; lastShot = null; return; } const s = c.wrap(c.length * 0.02 + sec * 11); const a = c.at(s, 12); const b = c.at(s + 170); eye.set(a.x, Math.max(world.land.ground(a.x, a.z), a.y) + (world.key.startsWith("harbour") ? 44 : 30), a.z); aim.set(b.x, b.y, b.z); camera.fov = 42; camera.position.copy(eye); camera.lookAt(aim); camera.updateProjectionMatrix(); camera.updateMatrixWorld(true); if (car) car.root.visible = false; if (world.air) { world.air.tick(sec, camera.position); world.air.mist.visible = false; } if (world.key.startsWith('dunes')) { const near = c.at(s + 95); world.follow(new THREE.Vector3(near.x, near.y, near.z)); } else world.follow(aim); world.tick(sec); film.render(world.scene, camera, { shutter: 0, weather: world.weather, time: sec }); if (car) car.root.visible = true; lastShot = null; }
   const half = new THREE.Vector2();
   function resize(w, h, ratio = Math.min(devicePixelRatio || 1, T.ratio)) { renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); film.resize(); renderer.getDrawingBufferSize(half); mirror.target.setSize(Math.max(4, half.x >> 1), Math.max(4, half.y >> 1)); lastShot = null; }
-  return { setWorld, setCar, setRivals, setLap, frame, idle, garage, resize, renderer, get length() { return shots.total ?? 0; }, get shots() { return shots; }, dispose() { world?.drop(); car?.dispose(); for (const o of others ?? []) o.dispose(); pack?.dispose(); mirror.target.dispose(); rear.target.dispose(); rear.glass.dispose(); film.dispose(); renderer.dispose(); } };
+  return { setWorld, setCar, setRivals, setLap, frame, idle, garage, resize, renderer, get length() { return shots.total ?? 0; }, get shots() { return shots; }, dispose() {
+    dropWorld();
+    car?.root.removeFromParent();
+    if (bay) { disposeScenery(bay.scene); bay.env.dispose(); bay.key.shadow.dispose(); }
+    car?.dispose();
+    blob?.material.map.dispose();
+    for (const o of others ?? []) o.dispose();
+    pack?.shade.dispose();
+    pack?.dispose();
+    mirror.target.dispose(); rear.target.dispose(); rear.glass.dispose(); film.dispose(); renderer.dispose();
+  } };
 }
 export { smooth };

@@ -4,9 +4,11 @@
   "type": "module",
   "engines": { "node": ">=24" },
   "dependencies": { "three": "0.185.1" },
+  "devDependencies": { "playwright": "1.66.1" },
   "scripts": {
     "start": "node server/server.js",
     "test": "node --test",
+    "playtest": "node tools/playtest.js",
     "balance": "node tools/balance.js"
   }
 }

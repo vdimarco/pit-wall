@@ -1,5 +1,4 @@
 // All drawing: the circuit, the car, telemetry and charts. Plain SVG, no libraries.
-import { revsOf, engineAt, engineOff, racing } from './sound.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const f1 = (n) => Math.round(n * 10) / 10;
@@ -71,51 +70,13 @@ export function trackMap(round, color, trace) {
     ${drs.map((z) => `<path d="${piece(z.from, z.length)}" fill="none" stroke="#3ddc84" stroke-width="5" opacity=".28"/>`).join('')}
     ${line}${sectors}${labels}
     <line x1="${f1(sx - snx * 3.5)}" y1="${f1(sy - sny * 3.5)}" x2="${f1(sx + snx * 3.5)}" y2="${f1(sy + sny * 3.5)}" stroke="#fff" stroke-width="1.6" stroke-dasharray="1 1"/>
-    <path id="line" d="${d}" fill="none"/>
-    <g id="car" transform="translate(-99 -99)"><path d="M4 0L1.6 -1L-1 -1.2L-2 -2.2H-3.4V2.2H-2L-1 1.2L1.6 1Z" fill="${esc(color)}" stroke="#fff" stroke-width=".4"/></g>
     ${rain}</svg>`;
 }
 
-// Drives the little car round the map, slower where the real car is slower, and feeds the readout.
-const REPLAY = 12; // seconds
-let replayId = 0;
-let running = false;
-export const replaying = () => running;
-export function replay(trace, gears, seconds) {
-  const path = document.querySelector('#line');
-  const car = document.querySelector('#car');
-  if (!path || !car || !trace || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const mine = ++replayId;
-  const times = [0];
-  for (const v of trace) times.push(times.at(-1) + 1 / v);
-  const length = path.getTotalLength();
-  const hud = { speed: document.querySelector('#hud-speed'), gear: document.querySelector('#hud-gear'), time: document.querySelector('#hud-time') };
-  const revs = gears && revsOf(trace, gears);
-  racing(REPLAY);
-  running = true;
-  const start = performance.now();
-  const step = (now) => {
-    if (mine !== replayId) return;
-    if (!car.isConnected) { running = false; racing(0); return engineOff(); }
-    const done = Math.min(1, (now - start) / (REPLAY * 1000));
-    const t = done * times.at(-1);
-    let i = 0;
-    while (i < trace.length - 1 && times[i + 1] < t) i++;
-    const f = Math.min(1, (i + (t - times[i]) / (times[i + 1] - times[i])) / trace.length);
-    const p = path.getPointAtLength((f % 1) * length);
-    const q = path.getPointAtLength(((f + 0.004) % 1) * length);
-    car.setAttribute('transform', `translate(${p.x} ${p.y}) rotate(${(Math.atan2(q.y - p.y, q.x - p.x) * 180) / Math.PI})`);
-    if (hud.speed) {
-      hud.speed.textContent = trace[i];
-      hud.gear.textContent = gears?.[i] ?? '';
-      if (seconds) hud.time.textContent = (done * seconds).toFixed(1);
-    }
-    if (revs) engineAt(revs[i], trace[Math.min(i + 1, trace.length - 1)] >= trace[i]);
-    if (done < 1) requestAnimationFrame(step);
-    else { running = false; engineOff(); }
-  };
-  requestAnimationFrame(step);
-}
+// Older app.js versions still import these while an open tab updates. Both
+// playback paths are now managed by stage.js.
+export const replay = () => {};
+export const replaying = () => false;
 
 export function telemetry(result, ghost) {
   const { trace, gears } = result;

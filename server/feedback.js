@@ -25,17 +25,26 @@ export function betterCar(event, build, value) {
   const worth = (p, t = tune) => value({ parts: p, tune: t }) + (event === 'race' ? 0.6 / p.driver.care + p.crew.stop / 12 + (1 - p.driver.steady) * 1.2 : 0);
   const now = worth(parts);
   let best = null;
+  const consider = (p, t, swaps, gain) => {
+    // A second swap has to earn its place.
+    if (!swaps.length || gain - swaps.length * 0.04 <= (best ? best.gain - best.swaps.length * 0.04 : 0.05)) return;
+    best = { gain, build: { parts: p, tune: t }, retune: t !== tune,
+      swaps: swaps.map((slot) => ({ slot, from: parts[slot].name, to: p[slot].name })) };
+  };
   const attempt = (p) => {
     if (SLOTS.reduce((sum, slot) => sum + p[slot].cost, 0) > BUDGET) return;
     const swaps = SLOTS.filter((slot) => p[slot] !== parts[slot]);
-    if (!swaps.length) return;
-    // a second swap has to earn its place
-    const gain = now - worth(p);
-    if (gain - swaps.length * 0.04 > (best ? best.gain - best.swaps.length * 0.04 : 0.05)) best = { gain, swaps: swaps.map((slot) => ({ slot, from: parts[slot].name, to: p[slot].name })) };
+    consider(p, tune, swaps, now - worth(p));
   };
-  SLOTS.forEach((a, n) => SLOTS.slice(n + 1).forEach((b) => {
-    for (const i of PARTS[a].items) for (const j of PARTS[b].items) attempt({ ...parts, [a]: i, [b]: j });
-  }));
+  // Simulate each single swap once, then every distinct pair.
+  for (const [n, a] of SLOTS.entries()) for (const i of PARTS[a].items) {
+    if (i === parts[a]) continue;
+    const single = { ...parts, [a]: i };
+    attempt(single);
+    for (const b of SLOTS.slice(n + 1)) for (const j of PARTS[b].items) {
+      if (j !== parts[b]) attempt({ ...single, [b]: j });
+    }
+  }
   if (best?.gain > 0.15) return best;
   let cars = [{}];
   for (const slot of SLOTS) {
@@ -57,8 +66,7 @@ export function betterCar(event, build, value) {
       }
     }
     const swaps = SLOTS.filter((slot) => c[slot].id !== parts[slot].id && !(slot === 'crew' && event !== 'race' && SLOTS.reduce((sum, x) => sum + (x === 'crew' ? parts.crew : c[x]).cost, 0) <= BUDGET));
-    const gain = now - low;
-    if (swaps.length && gain - swaps.length * 0.04 > (best ? best.gain - best.swaps.length * 0.04 : 0.05)) best = { gain, retune: true, swaps: swaps.map((slot) => ({ slot, from: parts[slot].name, to: c[slot].name })) };
+    consider(c, t, swaps, now - low);
   }
   return best;
 }
@@ -72,10 +80,12 @@ function partsLine(event, better, feel) {
   return { part: 'parts', text: `The setup is close. Now the car itself is holding us back. Swap ${swaps}. I make that about ${worth}, inside the budget.${better.retune ? ' Set her up again after, I will talk you through it.' : ''}`, size: better.gain > 0.4 ? 'big' : better.gain > 0.15 ? 'medium' : 'small' };
 }
 
-export function driverFeedback(event, build, geo, weather, compound, result) {
+export function driverFeedback(event, build, geo, weather, compound, result, load, raceGain) {
   const { driver } = build.parts;
+  // The race radio explains how to finish. A partial race can't prove a pace gain.
+  if (result.dnf) return { driver: driver.name, lines: [] };
   const lapOf = (b, tyre = compound) => {
-    const model = carModel(b, geo, weather, { compound: tyre, fuel: event === 'trap' ? 5 : 8, attack: 5 });
+    const model = carModel(b, geo, weather, { compound: tyre, ...load });
     return simulateLap(model, geo, { drs: event !== 'race' && !weather.rain });
   };
   const lap = (tune) => lapOf({ parts: build.parts, tune });
@@ -88,13 +98,14 @@ export function driverFeedback(event, build, geo, weather, compound, result) {
     for (const step of [-2, 2]) {
       const v = Math.min(s.max, Math.max(s.min, build.tune[s.id] + step));
       if (v === build.tune[s.id]) continue;
-      const gain = base - value(lap({ ...build.tune, [s.id]: v }));
+      const tune = { ...build.tune, [s.id]: v };
+      const estimate = base - value(lap(tune));
+      if (estimate <= 0.03) continue;
+      const gain = raceGain ? raceGain({ parts: build.parts, tune }) : estimate;
       if (gain > 0.03 && (!best || gain > best.gain)) best = { id: s.id, way: step > 0 ? 'up' : 'down', gain };
     }
     if (best) ideas.push(best);
   }
-  // closing the cooling is bad advice for an engine that just failed
-  if (result?.dnf) ideas.splice(0, ideas.length, ...ideas.filter((i) => i.id !== 'cooling' || i.way === 'up'));
   ideas.sort((a, b) => b.gain - a.gain);
 
   const lines = ideas.slice(0, driver.feel).map((i) => ({
@@ -106,7 +117,8 @@ export function driverFeedback(event, build, geo, weather, compound, result) {
   // once the setup is close, the parts are what is left
   if (!ideas.length || ideas[0].gain < 0.15) {
     const better = betterCar(event, build, (b) => value(lapOf(b)));
-    if (better) { lines.unshift(partsLine(event, better, driver.feel)); lines.splice(Math.max(1, driver.feel)); }
+    if (better && raceGain) better.gain = raceGain(better.build);
+    if (better?.gain > 0.05) { lines.unshift(partsLine(event, better, driver.feel)); lines.splice(Math.max(1, driver.feel)); }
   }
   if (event !== 'race' && !(weather.rain > 0 && ['soft', 'medium', 'hard'].includes(compound)) && !(weather.rain === 0 && ['inter', 'wet'].includes(compound))) {
     const [tyre, gain] = Object.keys(TYRES).map((t) => [t, base - value(lapOf(build, t))]).sort((a, b) => b[1] - a[1])[0];
@@ -119,7 +131,7 @@ export function driverFeedback(event, build, geo, weather, compound, result) {
     const worst = tired.wear;
     const fix = [result.stints.length < 4 && tired.laps > 1 && 'Make that stint shorter', ['soft', 'medium'].includes(tired.compound) && 'use a harder tyre'].filter(Boolean).join(' or ');
     if (worst > 65) lines.push({ part: 'tyres', text: `The tyres fell off a cliff, ${worst}% worn.${fix ? ` ${fix[0].toUpperCase()}${fix.slice(1)}.` : ''}`, size: null });
-    else if (worst < 35 && !result.dnf) lines.push({ part: 'tyres', text: `Tyres had loads left, only ${worst}% worn.${['medium', 'hard'].includes(tired.compound) ? ' Try a softer one.' : ' It could run longer.'}`, size: null });
+    else if (worst < 35) lines.push({ part: 'tyres', text: `Tyres had loads left, only ${worst}% worn.${['medium', 'hard'].includes(tired.compound) ? ' Try a softer one.' : ' It could run longer.'}`, size: null });
   }
   if (weather.rain === 0 && (compound === 'inter' || compound === 'wet')) lines.unshift({ part: 'tyres', text: 'It’s dry! Get these rain tyres off.', size: 'big' });
   if (weather.rain > 0 && ['soft', 'medium', 'hard'].includes(compound)) lines.unshift({ part: 'tyres', text: 'It’s wet out here and I’m on slicks!', size: 'big' });

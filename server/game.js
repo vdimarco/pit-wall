@@ -1,12 +1,12 @@
 // Accounts, rounds, leagues and standings. Storage is passed in.
 import { randomBytes, createHash } from 'node:crypto';
-import { PARTS, SETUP, TYRES, BUDGET } from './data.js';
-import { RACES, raceId, dayOf, raceOf, isRaceId, dayBefore, racesOn } from './calendar.js';
+import { PARTS, SETUP, TYRES, BUDGET, TRACKS } from './data.js';
+import { raceId, dayOf, raceOf, isRaceId, dayBefore, racesOn, seasonRanges } from './calendar.js';
 import { cleanInput } from './input.js';
 import { LONG, runLong } from './longrun.js';
 import { rivals, gridSlot } from './rivals.js';
 import { wayOf } from './feedback.js';
-import { GP_FROM, GRID, raceDay } from './grandprix.js';
+import { DNF, GP_FROM, GRID, raceDay } from './grandprix.js';
 import { EVENTS, roundInfo, geometry, raceLaps, runEvent, reviewRun } from './sim.js';
 
 const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
@@ -24,6 +24,12 @@ const clean = (value, label) => {
   if (s.length < 2 || s.length > 20) throw new GameError(`${label} needs 2 to 20 characters`);
   return s;
 };
+
+// Starting conditions are public. Race-day outcomes stay hidden.
+function raceSummary(number) {
+  const { trackId, weather } = roundInfo(number);
+  return { number, name: TRACKS.find(track => track.id === trackId).name, weather };
+}
 
 export function createGame({ store, now = () => Date.now(), roundMs = 86_400_000 }) {
   const today = () => Math.floor((now() - EPOCH) / roundMs);
@@ -56,17 +62,18 @@ export function createGame({ store, now = () => Date.now(), roundMs = 86_400_000
 
   async function board(token, { event, round, league }) {
     const player = await auth(token);
-    if (!Object.hasOwn(EVENTS, String(event))) throw new GameError('Unknown competition');
+    if (typeof event !== 'string' || !Object.hasOwn(EVENTS, event)) throw new GameError('Unknown competition');
     const day = today();
     const n = round === undefined ? raceId(day, 0) : Number(round);
     if (!isRaceId(n) || dayOf(n) > day || dayOf(n) < day - 30) throw new GameError('No such round');
     const only = league ? await membersOf(player, league) : null;
-    const humans = (await store.bestRuns(n, n)).filter((r) => r.event === event && (!only || only.has(r.id)));
+    const humans = (await store.bestRuns(n, n, { event })).filter((r) => r.event === event && (!only || only.has(r.id)));
     const rows = rank([...humans, ...(only ? [] : rivals(n, event))], event);
     const closed = dayOf(n) < day;
     return {
       round: n,
       closed,
+      ...(closed && { circuit: raceSummary(n) }),
       rows: rows.map((r) => {
         const out = { team: r.team, color: r.color, bot: !!r.bot, you: r.id === player.id, score: r.score, sectors: r.result.sectors };
         // Rival setups stay secret until the round closes.
@@ -81,8 +88,7 @@ export function createGame({ store, now = () => Date.now(), roundMs = 86_400_000
     const only = league ? await membersOf(player, league) : null;
     const day = today();
     const groups = new Map();
-    // the two kinds of race id are far apart, so they are two searches
-    const rows30 = await Promise.all([store.bestRuns(day - 30, day - 1), store.bestRuns(raceId(day - 30, 1), raceId(day - 1, RACES - 1))]);
+    const rows30 = await Promise.all(seasonRanges(day).map(([from, to]) => store.bestRuns(from, to, { scores: true })));
     for (const row of rows30.flat()) {
       if (!Object.hasOwn(EVENTS, row.event) || (only && !only.has(row.id))) continue; // practice pays no points
       const key = `${row.round}:${row.event}`;
@@ -95,7 +101,7 @@ export function createGame({ store, now = () => Date.now(), roundMs = 86_400_000
       // an extra race that nobody else entered is not a win
       if (raceOf(rows[0].round) && rows.length < 2) continue;
       rank(rows, rows[0].event).forEach((r, i) => {
-        if (r.result.dnf) return; // counts as an entrant, scores nothing
+        if (r.event === 'race' && r.score >= DNF) return; // counts as an entrant, scores nothing
         const key = `${r.id}:${dayOf(r.round)}:${r.event}`;
         if (!bestOfDay.has(key) || i < bestOfDay.get(key).place) bestOfDay.set(key, { r, place: i });
       });
@@ -135,13 +141,14 @@ export function createGame({ store, now = () => Date.now(), roundMs = 86_400_000
   // ---- state and runs ----
   async function state(token, { race = 0 } = {}) {
     const player = await auth(token);
+    const day = today();
     const slot = Number(race);
-    if (!Number.isInteger(slot) || slot < 0 || slot >= RACES) throw new GameError('No such race');
-    const round = raceId(today(), slot);
+    if (!Number.isInteger(slot) || slot < 0 || slot >= racesOn(day)) throw new GameError('No such race');
+    const round = raceId(day, slot);
     const info = roundInfo(round);
     const geo = geometry(info.trackId);
     const [counts, best, leagues] = await Promise.all([
-      store.runCounts(player.id, round), store.bestRuns(round, round), store.leaguesOf(player.id),
+      store.runCounts(player.id, round), store.bestRuns(round, round, { scores: true, player: player.id }), store.leaguesOf(player.id),
     ]);
     const events = Object.fromEntries(Object.entries(EVENTS).map(([id, e]) => {
       const mine = best.find((r) => r.id === player.id && r.event === id);
@@ -153,21 +160,22 @@ export function createGame({ store, now = () => Date.now(), roundMs = 86_400_000
       }];
     }));
     events.long = { ...LONG, left: LONG.runs - (counts.long ?? 0), best: null };
-    const day = info.gp && raceDay(info, raceLaps(geo));
+    const gp = info.gp && raceDay(info, raceLaps(geo));
     return {
       player: { team: player.team, color: player.color },
       round: {
         number: round,
-        day: dayOf(round),
+        day,
         race: slot,
-        races: RACES,
+        races: racesOn(day),
+        schedule: Array.from({ length: racesOn(day) }, (_, i) => raceSummary(raceId(day, i))),
         previous: dayBefore(round),
-        previousRaces: racesOn(dayOf(round) - 1),
-        endsAt: EPOCH + (dayOf(round) + 1) * roundMs,
+        previousRaces: racesOn(day - 1),
+        endsAt: EPOCH + (day + 1) * roundMs,
         weather: info.weather,
         // the forecast only: what really happens shows up in the race
-        gp: day ? { forecast: day.forecast, safety: day.safety, grid: gridSlot(round, events.quali.best?.score), of: GRID, hotLap: !!events.quali.best } : null,
-        gpSoon: dayOf(round) === GP_FROM - 1,
+        gp: gp ? { forecast: gp.forecast, safety: gp.safety, grid: gridSlot(round, events.quali.best?.score), of: GRID, hotLap: !!events.quali.best } : null,
+        gpSoon: day === GP_FROM - 1,
         laps: raceLaps(geo),
         track: { id: info.trackId,
           name: geo.track.name, kind: geo.track.kind, length: geo.track.length, bump: geo.track.bump,
@@ -192,7 +200,9 @@ export function createGame({ store, now = () => Date.now(), roundMs = 86_400_000
     const input = cleanInput(event, body);
     const info = roundInfo(round);
     // the grid slot comes from your best hot lap in this race
-    const hot = event === 'race' && info.gp ? (await store.bestRuns(round, round)).find((r) => r.id === player.id && r.event === 'quali') : null;
+    const hot = event === 'race' && info.gp
+      ? (await store.bestRuns(round, round, { scores: true, event: 'quali' })).find((r) => r.id === player.id && r.event === 'quali')
+      : null;
     let result;
     try {
       // Race luck is fixed: rerunning the same plan gives the same race. Grand Prix luck is the same for every player.
@@ -204,11 +214,19 @@ export function createGame({ store, now = () => Date.now(), roundMs = 86_400_000
     const limit = (event === 'long' ? LONG : EVENTS[event]).runs;
     const used = await store.addRun({ player: player.id, round, event, score: result.score, input, result, limit });
     if (used === null) throw new GameError('No runs left in this race', 429);
-    if (event === 'long') return { result, left: limit - used };
-    const rows = (await board(token, { event, round })).rows;
-    const at = rows.findIndex((r) => r.you);
-    const ahead = rows.slice(0, Math.max(0, at)).findLast((r) => r.score !== rows[at].score); // a tie is not a gap
-    return { result, left: limit - used, position: at + 1, field: rows.length, ahead: ahead && { team: ahead.team, score: ahead.score }, mine: rows[at]?.score };
+    const saved = { result, left: limit - used };
+    if (event === 'long') return saved;
+    // The run has already counted. A temporary board outage must not prompt another submission.
+    let best;
+    try { best = await store.bestRuns(round, round, { scores: true, event }); }
+    catch (error) {
+      console.warn('Run saved but standings unavailable', error.message);
+      return saved;
+    }
+    const rows = rank([...best.filter((r) => r.event === event), ...rivals(round, event)], event);
+    const place = standing(rows, player.id);
+    if (!place.position) return saved;
+    return { ...saved, place, position: place.position, field: place.field, ahead: place.ahead, mine: rows[place.position - 1].score };
   }
 
   async function createLeague(token, { name }) {

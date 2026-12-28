@@ -2,7 +2,7 @@
 import { PARTS, TYRES, TRACKS, SETUP, BUDGET } from './data.js';
 import { dayOf, raceOf } from './calendar.js';
 import { driverFeedback } from './feedback.js';
-import { GP_FROM, runGrandPrix, raceRadio } from './grandprix.js';
+import { GP_FROM, MODES, runGrandPrix, raceRadio } from './grandprix.js';
 
 const G = 9.81;
 const RHO = 1.2;
@@ -174,14 +174,15 @@ export function carModel({ parts, tune }, geo, weather, { compound, fuel, wear =
 const RATIOS = [0.27, 0.37, 0.47, 0.57, 0.68, 0.79, 0.89, 1];
 
 export function gearAt(v, vLimit) {
-  let best = { gear: 8, factor: 0 };
-  RATIOS.forEach((ratio, i) => {
-    const revs = v / (ratio * vLimit);
-    if (revs > 1.001) return;
+  // The first gear below the limiter gives the highest usable revs. This runs
+  // twice per track sample on every trial lap, including the AI's setup search.
+  for (let i = 0; i < RATIOS.length; i++) {
+    const revs = v / (RATIOS[i] * vLimit);
+    if (revs > 1.001) continue;
     const factor = 1 - 0.55 * (1 - Math.max(revs, 0.5)) ** 2;
-    if (factor > best.factor) best = { gear: i + 1, factor };
-  });
-  return best;
+    return { gear: i + 1, factor };
+  }
+  return { gear: 8, factor: 0 };
 }
 
 export function simulateLap(model, geo, { drs = false } = {}) {
@@ -347,24 +348,38 @@ export function roundInfo(number) {
   return { number, trackId: track.id, weather: { rain, temp }, ...(dayOf(number) >= GP_FROM && { gp: true }) };
 }
 
-// The driver's report on a run that was saved before, with today's advice.
-export function reviewRun(event, { car, setup, compound, stints }, info, result) {
-  return driverFeedback(event, validateBuild(car, setup), geometry(info.trackId), info.weather, event === 'race' ? stints[0].compound : compound, result);
+function report(event, build, geo, input, info, result, seed) {
+  const race = event === 'race';
+  const gp = race && info.gp;
+  const tyre = race ? input.stints[0].compound : input.compound;
+  const load = race ? { fuel: fuelAt(1, raceLaps(geo)), attack: input.attack, mode: gp ? MODES[input.mode] : undefined }
+    : { fuel: event === 'trap' ? 5 : 8, attack: 5 };
+  // Verify promising changes over the same weather, tyres, traffic and engine luck.
+  const raceGain = gp && !result.dnf ? (other) => {
+    const trial = runGrandPrix(other, geo, info, input, { seed, grid: result.grid });
+    return (result.score - trial.score) / result.laps.length;
+  } : null;
+  return driverFeedback(event, build, geo, info.weather, tyre, result, load, raceGain);
 }
 
-export function runEvent(event, { car, setup, compound, stints, attack, mode, onRain, onSafety }, info, seed, { feedback = false, grid = 10 } = {}) {
+// The driver's report on a run that was saved before, with today's advice.
+export function reviewRun(event, input, info, result) {
+  return report(event, validateBuild(input.car, input.setup), geometry(info.trackId), input, info, result, `gp-${info.number}`);
+}
+
+export function runEvent(event, input, info, seed, { feedback = false, grid = 10 } = {}) {
+  const { car, setup, compound, stints, attack } = input;
   const build = validateBuild(car, setup);
   const geo = geometry(info.trackId);
   let result;
   if (event === 'quali') result = runQuali(build, geo, info.weather, compound);
   else if (event === 'trap') result = runTrap(build, geo, info.weather, compound);
-  else if (event === 'race' && info.gp) result = runGrandPrix(build, geo, info, { stints, attack, mode, onRain, onSafety }, { seed, grid });
+  else if (event === 'race' && info.gp) result = runGrandPrix(build, geo, info, input, { seed, grid });
   else if (event === 'race') result = runRace(build, geo, info.weather, stints, attack, seed);
   else throw new Error('Unknown competition');
   if (feedback) {
-    const tyre = event === 'race' ? stints[0].compound : compound;
-    result.radio = driverFeedback(event, build, geo, info.weather, tyre, result);
-    if (event === 'race' && info.gp) result.radio.lines.unshift(...raceRadio(result));
+    result.radio = report(event, build, geo, input, info, result, seed);
+    if (event === 'race' && info.gp) result.radio.lines.unshift(...raceRadio(result, info));
   }
   return result;
 }

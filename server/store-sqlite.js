@@ -13,13 +13,19 @@ export function sqliteStore(file = ':memory:', now = () => Date.now()) {
     CREATE INDEX IF NOT EXISTS runs_board ON runs (round, event, player);
   `);
   const q = (sql) => db.prepare(sql);
+  // Rank narrow rows first. Standings only need scores, and state needs one player's replays.
   const BEST = `
-    SELECT * FROM (
-      SELECT r.round, r.event, p.id, p.team, p.color, r.score, r.input, r.result, r.id AS run,
+    WITH ranked AS (
+      SELECT r.id,
              ROW_NUMBER() OVER (PARTITION BY r.round, r.event, r.player
                                 ORDER BY CASE WHEN r.event = 'trap' THEN -r.score ELSE r.score END, r.id) AS n
-      FROM runs r JOIN players p ON p.id = r.player WHERE r.round BETWEEN ? AND ?
-    ) WHERE n = 1`;
+      FROM runs r WHERE r.round BETWEEN $start AND $end
+        AND ($event IS NULL OR r.event = $event) AND (NOT $scores OR r.event <> 'long')
+    )
+    SELECT r.round, r.event, p.id, p.team, p.color, r.score, r.id AS run,
+           CASE WHEN NOT $scores OR p.id = $player THEN r.input END AS input,
+           CASE WHEN NOT $scores OR p.id = $player THEN r.result END AS result
+    FROM ranked w JOIN runs r ON r.id = w.id JOIN players p ON p.id = r.player WHERE w.n = 1`;
   const parse = (r) => ({ ...r, input: JSON.parse(r.input), result: JSON.parse(r.result) });
   const myLeagues = (player) => q('SELECT COUNT(*) AS n FROM members WHERE player = ?').get(player).n;
 
@@ -48,8 +54,8 @@ export function sqliteStore(file = ':memory:', now = () => Date.now()) {
         .run(player, round, event, score, JSON.stringify(input), JSON.stringify(result));
       return used + 1;
     },
-    async bestRuns(from, to) {
-      return q(BEST).all(from, to).map(parse);
+    async bestRuns(from, to, { scores = false, player = null, event = null } = {}) {
+      return q(BEST).all({ start: from, end: to, scores: Number(scores), player, event }).map(parse);
     },
     async leaguesOf(player) {
       return q('SELECT l.code, l.name, (SELECT COUNT(*) FROM members WHERE league = l.id) AS size FROM leagues l JOIN members m ON m.league = l.id WHERE m.player = ?').all(player);

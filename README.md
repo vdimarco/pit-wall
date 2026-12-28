@@ -4,19 +4,27 @@ A phone-first racing manager. No driving: you buy parts, set up the car, call th
 
 ## Run
 
-    npm start      # http://localhost:4650 (Node 24+, no dependencies)
+    npm install    # Node 24 or newer
+    npm start      # http://localhost:4650
     npm test
     npm run balance
+    node tools/circuits.mjs
+
+For browser checks, run `npx playwright install chromium` or set `CHROMIUM_PATH` to an installed Chromium executable. `npm run playtest` plays all four modes on a temporary in-memory server with WebGL off. `npm run playtest -- --gpu` requires hardware WebGL and checks the same journey in 3D.
 
 ## Rules
 
 - Ten races are open every day (UTC), each with its own circuit, weather, runs and board. All ten close at midnight.
+- Tap the race number over the track for all ten circuits and starting conditions. Each race keeps its own parts, setup and strategy. A new race carries over your car and chooses tyres for its weather.
 - Budget of 100 across engine, aero, suspension, brakes, driver and pit crew.
 - Hot Lap (12 runs), Grand Prix (6), Speed Trap (6). Your best run counts.
 - Grand Prix rules from 27 December 2026 (`server/grandprix.js`): your best hot lap sets your grid slot against the AI teams; rain, safety car and engine luck are the same for every player in a race; engine modes trade speed for breakdowns; a retirement scores no points. Earlier races keep the old rules.
+- From 28 December 2026 UTC, a Kestrel in Save with enough cooling can finish every Grand Prix. Cooling 10 covers the hottest race at maximum attack. A loss of power is still possible.
 - Long Run (12 a race): 10 or 20 practice laps showing lap times, tyre wear and fuel, next to the other tyres. Never scored.
+- Run log & setups lets you load a previous build and undo the load. The log, practice results and drafts are saved locally for the day. Scored personal bests come from the server. Repeating an unchanged plan and grid produces the same result.
 - Results are calculated on the server. Rival cars are hidden until the round closes.
 - After each run your driver reports what is costing time. Better drivers notice more (1 to 3 things).
+- Pause, resume or skip a replay with its on-screen controls. Escape skips. Sound & replay controls automatic playback. Reduced motion disables automatic playback. Browsers without accelerated WebGL get a circuit map with timing and replay controls.
 - A strip on every screen shows position, gap, best, budget and runs. Its numbers come from `place` in `/api/state`.
 - Turn the phone sideways for the landscape layout. Six music tracks and three engine sounds, all made live by the browser (`public/music.js`, `public/engine.js`), and open pages reload themselves when a new version is live.
 - Season points go to the top 10 human teams in each closed race. A team's best result of the day in each competition counts (last 30 days). Races 2 to 10 pay only when at least two teams entered.
@@ -24,6 +32,8 @@ A phone-first racing manager. No driving: you buy parts, set up the car, call th
 ## Hosting
 
 Live at https://pit-wall-vdimarcos-projects.vercel.app (Vercel project `pit-wall`). Scores are in a Supabase project, schema `pitwall`, reached through one function (`db/supabase.sql`). Locally it uses SQLite (`var/pitwall.db`, or `PITWALL_DB`). Check a deploy with `node tools/smoke.js <url>`, which creates test teams to delete afterwards.
+
+For an existing hosted database, replacing only the `public.pitwall` function definition in `db/supabase.sql` enables smaller standings queries. The updated server also works with the previous function. The rest of the SQL file is for initial setup.
 
 ## Known limits
 

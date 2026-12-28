@@ -9,10 +9,14 @@ const PUBLIC = new URL('../public/', import.meta.url);
 const FILES = {
   '/': ['index.html', 'text/html'],
   '/app.js': ['app.js', 'text/javascript'],
+  '/garage.js': ['garage.js', 'text/javascript'],
   '/graphics.js': ['graphics.js', 'text/javascript'],
   '/music.js': ['music.js', 'text/javascript'], '/engine.js': ['engine.js', 'text/javascript'], '/longrun.js': ['longrun.js', 'text/javascript'], '/reload.js': ['reload.js', 'text/javascript'], '/stage.js': ['stage.js', 'text/javascript'],
   '/sound.js': ['sound.js', 'text/javascript'],
   '/style.css': ['style.css', 'text/css'],
+  // The Vercel build copies these into public/lib. Locally use the installed version directly.
+  '/lib/three.core.min.js': ['../node_modules/three/build/three.core.min.js', 'text/javascript'],
+  '/lib/three.module.min.js': ['../node_modules/three/build/three.module.min.js', 'text/javascript'],
 };
 
 mkdirSync(new URL('../var/', import.meta.url), { recursive: true });
@@ -24,12 +28,14 @@ const server = createServer(async (req, res) => {
     res.writeHead(status, { 'content-type': `${type}; charset=utf-8`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
     res.end(data);
   };
-  if (req.method === 'GET' && FILES[url.pathname]) {
-    const [name, type] = FILES[url.pathname];
-    return send(200, type, await readFile(new URL(name, PUBLIC)));
+  if (req.method === 'GET') {
+    const file = FILES[url.pathname] ?? (/^\/scene\/[a-z0-9.]+\.js$/.test(url.pathname) && [url.pathname.slice(1), 'text/javascript']);
+    if (file) {
+      const [name, type] = file;
+      try { return send(200, type, await readFile(new URL(name, PUBLIC))); }
+      catch { return send(404, 'application/json', '{"error":"Not found"}'); }
+    }
   }
-  const part = req.method === 'GET' && /^\/(scene|lib)\/[a-z0-9.]+\.js$/.exec(url.pathname);
-  if (part) { try { return send(200, 'text/javascript', await readFile(new URL(`.${part[0]}`, PUBLIC))); } catch { return send(404, 'application/json', '{"error":"Not found"}'); } }
   let body = {};
   let text = '';
   for await (const chunk of req) {
@@ -45,4 +51,4 @@ const server = createServer(async (req, res) => {
 });
 
 const port = Number(process.env.PORT ?? 4650);
-server.listen(port, () => console.log(`Pit Wall on http://localhost:${port}`));
+server.listen(port, () => console.log(`Pit Wall on http://localhost:${server.address().port}`));

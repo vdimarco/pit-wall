@@ -2,9 +2,11 @@
 // Then it loads again, a few times at most.
 export function sameRelease(wanted) {
   const found = getComputedStyle(document.documentElement).getPropertyValue('--screens').trim();
-  const tries = Number(sessionStorage.getItem('pw-mixed')) || 0;
-  if (found === wanted || tries >= 5) { sessionStorage.removeItem('pw-mixed'); return true; }
-  sessionStorage.setItem('pw-mixed', tries + 1);
+  try {
+    const tries = Number(sessionStorage.getItem('pw-mixed')) || 0;
+    if (found === wanted || tries >= 5) { sessionStorage.removeItem('pw-mixed'); return true; }
+    sessionStorage.setItem('pw-mixed', tries + 1);
+  } catch { return true; }
   setTimeout(() => location.reload(), 3000);
   return false;
 }

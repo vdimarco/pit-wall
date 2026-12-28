@@ -1,9 +1,11 @@
 // The Grand Prix from day 360 on: grid slots, a safety car, changing weather, engine modes and breakdowns.
 // What happens in a race (rain, safety car, luck) depends on the race only, so it is the same for every player.
 import { TYRES } from './data.js';
+import { dayOf } from './calendar.js';
 import { carModel, simulateLap, wearPerLap, warmUp, fuelAt, raceLaps, checkStrategy, rng, telemetry } from './sim.js';
 
 export const GP_FROM = 360; // the first day with these rules
+const RELIABLE_FROM = 361; // earlier results keep their original engine risk
 export const GRID = 10; // nine AI teams and you
 export const DNF = 90_000; // scores from here up are cars that did not finish
 export const MODES = {
@@ -63,7 +65,11 @@ export function runGrandPrix(build, geo, info, { stints, attack, mode, onRain, o
   const failLap = 4 + Math.floor(random() * (laps - 5));
   const { overheat } = carModel(build, geo, info.weather, { compound: stints[0].compound, fuel: 20, attack, mode: engine });
   const risk = Math.min(0.6, ENGINE_RISK[build.parts.engine.id] * engine.risk * (1 + 0.5 * overheat));
-  const trouble = fate < risk ? 'stops' : fate < risk * 2 ? 'sick' : null;
+  // A shared draw below the minimum risk used to retire every human team. Give
+  // the coolest conservative plan a way to limp home even on those days.
+  const reliable = dayOf(info.number) >= RELIABLE_FROM && build.parts.engine.id === 'kestrel' && mode === 'save' && !overheat;
+  const failureRisk = reliable ? 0 : risk;
+  const trouble = fate < failureRisk ? 'stops' : fate < risk * 2 ? 'sick' : null;
 
   const plan = stints.map((s) => ({ ...s }));
   const out = { laps: [], events: [], stints: [], rain: [], neutral: [] };
@@ -147,22 +153,24 @@ export function runGrandPrix(build, geo, info, { stints, attack, mode, onRain, o
   }
   if (age) endStint();
   const dnf = out.laps.length < laps;
-  return { ...out, ...film, score: dnf ? DNF + (laps - out.laps.length) * 100 : round3(total), grid, risk: Math.round(risk * 100), hot: overheat > 0, ...(dnf && { dnf }), ...(trouble === 'sick' && { sick: true }),
+  return { ...out, ...film, score: dnf ? DNF + (laps - out.laps.length) * 100 : round3(total), grid, risk: Math.round(failureRisk * 100), hot: overheat > 0, ...(dnf && { dnf }), ...(trouble === 'sick' && { sick: true }),
     traffic: Math.round((grid - 1) * TRAFFIC[info.trackId] * 10) / 10 };
 }
 
 // Radio lines about the race itself. The setup lines come from feedback.js.
-export function raceRadio(result) {
+export function raceRadio(result, info) {
   const lines = [];
-  if (result.dnf) lines.push({ text: `She just died on me. ${result.hot ? 'It was cooking: open the cooling or turn the engine down.' : 'Turn the engine down, or buy one that lasts.'}`, size: 'big' });
-  else if (result.sick) lines.push({ text: 'I lost power in the race. We are asking too much of this engine.', size: 'medium' });
+  if (result.dnf && dayOf(info.number) >= RELIABLE_FROM) {
+    lines.push({ part: 'mode', text: `${result.hot ? 'The engine overheated.' : 'The engine let go.'} A Kestrel in Save with cooling at 10 will get us home.`, size: 'big' });
+  } else if (result.dnf) lines.push({ text: `She just died on me. ${result.hot ? 'It was cooking: open the cooling or turn the engine down.' : 'Turn the engine down, or buy one that lasts.'}`, size: 'big' });
+  else if (result.sick) lines.push({ part: 'mode', text: result.risk === 0 ? 'We lost power, but Save got us to the flag.' : 'I lost power in the race. We are asking too much of this engine.', size: 'medium' });
   const lap = result.laps.length;
   let bad = 0;
   let n = 0;
   for (const s of result.stints) for (let i = 0; i < s.laps && n < lap; i++, n++) {
     if (slick(s.compound) ? result.rain[n] > 0 : result.rain[n] === 0) bad++;
   }
-  if (bad > 1) lines.push({ text: `${bad} laps on the wrong tyres for the weather. Plan the stop around it.`, size: 'big' });
-  if (result.grid > 3) lines.push({ text: `Starting P${result.grid} cost us about ${result.traffic} s in traffic. A better hot lap fixes that.`, size: result.traffic > 6 ? 'big' : 'medium' });
+  if (bad > 1) lines.push({ part: 'tyres', text: `${bad} laps on the wrong tyres for the weather. Plan the stop around it.`, size: 'big' });
+  if (result.grid > 3) lines.push({ part: 'grid', text: `Starting P${result.grid} cost us about ${result.traffic} s in traffic. A better hot lap fixes that.`, size: result.traffic > 6 ? 'big' : 'medium' });
   return lines.slice(0, 2);
 }

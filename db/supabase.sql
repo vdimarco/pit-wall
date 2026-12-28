@@ -19,10 +19,12 @@ alter table pitwall.leagues enable row level security;
 alter table pitwall.members enable row level security;
 alter table pitwall.runs enable row level security;
 
-create function public.pitwall(secret text, op text, args jsonb) returns jsonb
+-- Existing installs can rerun just this function definition to enable compact standings.
+create or replace function public.pitwall(secret text, op text, args jsonb) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
   pid bigint := (args->>'player')::bigint;
+  scores boolean := coalesce((args->>'scores')::boolean, false);
   lid bigint;
   used int;
   out jsonb;
@@ -62,10 +64,16 @@ begin
     out := to_jsonb(used + 1);
 
   elsif op = 'bestRuns' then
+    -- Don't send 30 days of lap replays to calculate the season table. For state,
+    -- return full details only for the player who needs to see their own replays.
     select coalesce(jsonb_agg(to_jsonb(b)), '[]') into out from (
-      select distinct on (r.round, r.event, r.player) r.round, r.event, p.id, p.team, p.color, r.score, r.input, r.result, r.id as run
+      select distinct on (r.round, r.event, r.player) r.round, r.event, p.id, p.team, p.color, r.score, r.id as run,
+        case when not scores or p.id = pid then r.input end as input,
+        case when not scores or p.id = pid then r.result end as result
       from pitwall.runs r join pitwall.players p on p.id = r.player
       where r.round between (args->>'from')::int and (args->>'to')::int
+        and (args->>'event' is null or r.event = args->>'event')
+        and (not scores or r.event <> 'long')
       order by r.round, r.event, r.player, case when r.event = 'trap' then -r.score else r.score end, r.id
     ) b;
 

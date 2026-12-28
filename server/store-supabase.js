@@ -15,7 +15,7 @@ export function supabaseStore({ url, key, secret }) {
     addPlayer: (player) => call('addPlayer', player),
     runCounts: (player, round) => call('runCounts', { player, round }),
     addRun: (run) => call('addRun', run),
-    bestRuns: (from, to) => call('bestRuns', { from, to }),
+    bestRuns: (from, to, { scores, player, event } = {}) => call('bestRuns', { from, to, scores, player, event }),
     leaguesOf: (player) => call('leaguesOf', { player }),
     leagueMembers: (player, code) => call('leagueMembers', { player, code }),
     createLeague: (player, code, name) => call('createLeague', { player, code, name }),

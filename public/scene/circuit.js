@@ -55,17 +55,24 @@ export function buildCircuit(track, id) {
   const room = WIDTH / 2 - 1.35;
   // each point moves to where the bend is spread most evenly (least curvature, not least distance)
   const px = (i) => x[i] - tz[i] * line[i]; const pz = (i) => z[i] + tx[i] * line[i];
+  let next = new Float64Array(n);
   for (const [stride, rounds] of [[40, 500], [20, 400], [10, 300], [5, 120]]) {
+    // Each pass uses the same neighbours. Reuse both buffers instead of
+    // allocating an array at each of several million points per track.
+    const offsets = [-2, -1, 1, 2].map((q) => (q * stride + n) % n);
     for (let r = 0; r < rounds; r++) {
-      const next = new Float64Array(n);
+      let [a2, a1, b1, b2] = offsets;
       for (let i = 0; i < n; i++) {
-        const [a2, a1, b1, b2] = [-2, -1, 1, 2].map((q) => (i + q * stride + 2 * n) % n);
         const mx = (4 * (px(a1) + px(b1)) - px(a2) - px(b2)) / 6 - x[i];
         const mz = (4 * (pz(a1) + pz(b1)) - pz(a2) - pz(b2)) / 6 - z[i];
         const want = -mx * tz[i] + mz * tx[i];
         next[i] = Math.max(-room, Math.min(room, line[i] + (want - line[i]) * 0.45));
+        if (++a2 === n) a2 = 0;
+        if (++a1 === n) a1 = 0;
+        if (++b1 === n) b1 = 0;
+        if (++b2 === n) b2 = 0;
       }
-      line = next;
+      [line, next] = [next, line];
     }
   }
   line = soften(line, 4, 2);
@@ -86,6 +93,7 @@ export function lapClock(trace, length, seconds) {
   for (let i = 0; i < cells; i++) t[i + 1] = t[i] + ds / speed((i + 0.5) * ds);
   const fix = seconds ? seconds / t[cells] : 1; // the shown lap time is the exact one
   for (let i = 0; i <= cells; i++) t[i] *= fix;
+  if (seconds) t[cells] = seconds;
   const find = (a, v) => { let lo = 0; let hi = cells; while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (a[mid] <= v) lo = mid; else hi = mid; } return lo; };
   return { total: t[cells], speed, distance: (sec) => { const c = Math.max(0, Math.min(t[cells], sec)); const i = find(t, c); return (i + (c - t[i]) / (t[i + 1] - t[i])) * ds; }, time: (s) => { const f = Math.max(0, Math.min(cells, s / ds)); const i = Math.min(cells - 1, Math.floor(f)); return t[i] + (t[i + 1] - t[i]) * (f - i); } };
 }
